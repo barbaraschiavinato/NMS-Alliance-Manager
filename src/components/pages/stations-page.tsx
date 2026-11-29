@@ -61,6 +61,7 @@ import {
   type SystemIdentity,
 } from "@/lib/navigation/detail-links";
 import { stationsApiUrl } from "@/lib/stations/stations-api";
+import { listPageSize } from "@/lib/navigation/pagination";
 
 export type StationDetail = Readonly<{
   station: StationIdentity | null;
@@ -144,6 +145,10 @@ export function StationsPage({
   const [addOpen, setAddOpen] = useState(Boolean(initialCreateStation));
   const [editingStation, setEditingStation] = useState<StationEntry | null>(null);
   const [loading, setLoading] = useState(true);
+  // True while only the newest stations are shown and the full list is still loading.
+  const [partial, setPartial] = useState(false);
+  // Set by any later read or change: the answer to the opening request is then older than what is shown.
+  const outdatedOpening = useRef(false);
   const [exportingStations, setExportingStations] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -218,22 +223,31 @@ export function StationsPage({
     activeStationTab === "mine" ? ownDiscoveredStations : statusFilteredStations,
   );
 
-  const fetchStations = useCallback(async () => {
-    const system =
-      detailPortal === undefined || detailGalaxy === undefined
-        ? undefined
-        : { portal: detailPortal, galaxy: detailGalaxy };
-    const response = await fetch(stationsApiUrl({ system, cacheOnly: embedded }), { cache: "no-store" });
-    const body: unknown = await response.json();
-    if (!response.ok || !body || typeof body !== "object" || !("stations" in body) || !Array.isArray(body.stations)) {
-      const message = body && typeof body === "object" && "error" in body ? body.error : null;
-      throw new Error(typeof message === "string" ? message : "Unable to load space stations.");
-    }
-    return parseStations(body.stations);
-  }, [detailGalaxy, detailPortal, embedded]);
+  const fetchStations = useCallback(
+    async (limit?: number) => {
+      const system =
+        detailPortal === undefined || detailGalaxy === undefined
+          ? undefined
+          : { portal: detailPortal, galaxy: detailGalaxy };
+      const response = await fetch(stationsApiUrl({ system, cacheOnly: embedded, limit }), { cache: "no-store" });
+      const body: unknown = await response.json();
+      if (!response.ok || !body || typeof body !== "object" || !("stations" in body) || !Array.isArray(body.stations)) {
+        const message = body && typeof body === "object" && "error" in body ? body.error : null;
+        throw new Error(typeof message === "string" ? message : "Unable to load space stations.");
+      }
+      return parseStations(body.stations);
+    },
+    [detailGalaxy, detailPortal, embedded],
+  );
+
+  const showAllStations = useCallback((all: StationEntry[]) => {
+    outdatedOpening.current = true;
+    setStations(all);
+    setPartial(false);
+  }, []);
 
   async function refreshStations() {
-    setStations(await fetchStations());
+    showAllStations(await fetchStations());
   }
 
   async function exportStations() {
@@ -297,9 +311,27 @@ export function StationsPage({
     setEditingStation(null);
   }
 
+  const [firstPageFirst] = useState(() => !detail && !embedded && !initialSearch && !initialStation);
   useEffect(() => {
+    let complete = false;
+    outdatedOpening.current = false;
+    if (firstPageFirst) {
+      fetchStations(listPageSize)
+        .then((first) => {
+          // A shorter answer is already the whole list.
+          if (complete || outdatedOpening.current || first.length < listPageSize) return;
+          setStations(first);
+          setPartial(true);
+          setLoading(false);
+        })
+        // The full request below reports failures.
+        .catch(() => undefined);
+    }
     fetchStations()
-      .then(setStations)
+      .then((all) => {
+        complete = true;
+        if (!outdatedOpening.current) showAllStations(all);
+      })
       .catch((error_: unknown) =>
         setError(error_ instanceof Error ? error_.message : t("errors.unable_to_load_space_stations")),
       )
@@ -316,7 +348,7 @@ export function StationsPage({
           setError(error_ instanceof Error ? error_.message : t("errors.unable_to_load_members"));
         });
     }
-  }, [canCreateMissions, fetchStations, t]);
+  }, [canCreateMissions, fetchStations, firstPageFirst, showAllStations, t]);
 
   useEffect(() => {
     if (!initialCreateStation) return;
@@ -479,7 +511,7 @@ export function StationsPage({
         const message = body && typeof body === "object" && "error" in body ? body.error : null;
         throw new Error(typeof message === "string" ? message : t("errors.save_failed"));
       }
-      setStations(parseStations(body.stations));
+      showAllStations(parseStations(body.stations));
       setPortal("");
       setStationName("");
       setStationNote("");
@@ -546,7 +578,7 @@ export function StationsPage({
         const message = body && typeof body === "object" && "error" in body ? body.error : null;
         throw new Error(typeof message === "string" ? message : t("errors.deletion_failed"));
       }
-      setStations(parseStations(body.stations));
+      showAllStations(parseStations(body.stations));
       setNotice(t("stations.station_removed_from_the_owner_s_archive"));
       if (detail?.missionId || embedded) router.refresh();
       else if (detail) router.replace(returnDestination);
@@ -602,7 +634,7 @@ export function StationsPage({
   }
 
   // A detail only loads its own system, so its length is not the total shown in the sidebar.
-  const stationTotal = detail || loading ? sidebarStationCount : stations.length;
+  const stationTotal = detail || loading || partial ? sidebarStationCount : stations.length;
 
   const stationSection = (
     <DetailSection title={detail ? "details.station" : undefined}>
@@ -620,6 +652,7 @@ export function StationsPage({
           canSeeAll={canSeeAll}
           exportingStations={exportingStations}
           loading={loading}
+          partial={partial}
           member={pageMember}
           onCreateMission={(station) =>
             setMissionStation({

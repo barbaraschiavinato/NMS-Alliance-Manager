@@ -24,6 +24,7 @@ export function StationList({
   stations,
   visibleStations,
   loading,
+  partial = false,
   member,
   canSeeAll,
   canCreateMissions,
@@ -59,6 +60,8 @@ export function StationList({
   stations: StationEntry[];
   visibleStations: StationEntry[];
   loading: boolean;
+  /** Only the newest stations are here: search, tabs and pages wait for the full list. */
+  partial?: boolean;
   member: AllianceMember;
   canSeeAll: boolean;
   canCreateMissions: boolean;
@@ -99,7 +102,10 @@ export function StationList({
   return (
     <section aria-label={t("stations.my_space_stations")} className="station-list-section">
       {!compact && (
-        <div className="toolbar members-toolbar station-toolbar sticky-list-controls">
+        <div
+          className={`toolbar members-toolbar station-toolbar sticky-list-controls${partial ? " list-controls-partial" : ""}`}
+          inert={partial}
+        >
           <Tabs
             className="member-filter-tabs"
             items={[
@@ -223,7 +229,8 @@ export function StationList({
           ))}
         </ul>
       )}
-      {!compact && <Pagination {...pagination} />}
+      {partial && <LoadingSpinner />}
+      {!compact && !partial && <Pagination {...pagination} />}
     </section>
   );
 }

@@ -1259,3 +1259,40 @@ function planetlessName() {
     planet: { lines: { headline: { word: "Planetia" } } },
   });
 }
+
+describe("StationsPage opening in two steps", () => {
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      station({ portal: `1${index.toString(16).padStart(3, "0")}567890AB`.toUpperCase(), name: `Base ${index}` }),
+    );
+
+  it("shows the newest stations while the full list loads, with the controls waiting", async () => {
+    let finish: (value: unknown) => void = () => {};
+    const full = new Promise((resolve) => (finish = resolve));
+    const { requests } = mockFetch(
+      stationRoutes([], {
+        "GET /api/stations?limit=50": { stations: many(50) },
+        "GET /api/stations": () => full,
+      }),
+    );
+    const { container } = renderStations();
+
+    expect((await screen.findAllByText("Base 0")).length).toBeGreaterThan(0);
+    expect(container.querySelector(".station-toolbar")).toHaveAttribute("inert");
+    expect(screen.queryByRole("navigation", { name: t("common.pagination") })).toBeNull();
+    expect(requests("GET", "/api/stations").map((call) => call.url.search)).toEqual(["?limit=50", ""]);
+
+    await act(async () => finish({ stations: many(60) }));
+
+    expect(container.querySelector(".station-toolbar")).not.toHaveAttribute("inert");
+    expect(screen.getByRole("navigation", { name: t("common.pagination") })).toBeInTheDocument();
+  });
+
+  it("asks only for the full list when a search is already set", async () => {
+    const { requests } = mockFetch(stationRoutes([station()]));
+    renderStations(ranger, { initialSearch: "Home" });
+
+    expect((await screen.findAllByText("Home Base")).length).toBeGreaterThan(0);
+    expect(requests("GET", "/api/stations").map((call) => call.url.search)).toEqual([""]);
+  });
+});

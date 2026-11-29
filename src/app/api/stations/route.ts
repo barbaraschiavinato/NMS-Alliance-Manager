@@ -15,7 +15,8 @@ import {
 } from "@/lib/stations/stations-store";
 import { readMissions, writeMissions } from "@/lib/missions/store";
 import { isSameSystem, type SystemIdentity } from "@/lib/navigation/detail-links";
-import { stationsApiSystem } from "@/lib/stations/stations-api";
+import { stationsApiLimit, stationsApiSystem } from "@/lib/stations/stations-api";
+import { sortByCreatedAtDescending } from "@/lib/utils/created-at";
 import { planetOnePortal } from "@/lib/planets/planet-addresses";
 import { withRequestMemo } from "@/lib/storage/request-memo";
 import { apiError, badRequest, conflict, forbidden, notFound } from "@/lib/utils/api-responses";
@@ -28,10 +29,16 @@ export const GET = withRequestMemo(async function GET(request?: Request) {
   if (!member) return apiError("stations.error_access_required", 401);
   try {
     const cacheOnly = request ? new URL(request.url).searchParams.get("cacheOnly") === "1" : false;
-    return NextResponse.json(
-      { stations: await readStations(member, !cacheOnly, cacheOnly, request && stationsApiSystem(request.url)) },
-      { headers: { "Cache-Control": "no-store" } },
+    const limit = request && stationsApiLimit(request.url);
+    // A first page never waits for the Almanac: the full request that goes with it completes the missing planets.
+    const stations = await readStations(
+      member,
+      !cacheOnly && !limit,
+      cacheOnly || Boolean(limit),
+      request && stationsApiSystem(request.url),
+      limit,
     );
+    return NextResponse.json({ stations }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Unable to read station portals", error);
     return apiError("stations.error_unable_to_read_stations", 503);
@@ -314,6 +321,7 @@ async function readStations(
   loadMissingZeroPlanets = true,
   cacheOnly = false,
   system?: SystemIdentity,
+  limit?: number,
 ) {
   const canViewAllStations =
     hasRole(member, "moderator") ||
@@ -324,7 +332,9 @@ async function readStations(
     ? await readAllStationPortals()
     : (await readStationPortals(member.publicId)).map((station) => ({ ...station, ownerId: member.publicId }));
   // Filter before any Almanac work, so a detail view only pays for its own system.
-  const stations = system ? visibleStations.filter((station) => isSameSystem(station, system)) : visibleStations;
+  const selected = system ? visibleStations.filter((station) => isSameSystem(station, system)) : visibleStations;
+  // Newest first, as the list shows them.
+  const stations = limit ? sortByCreatedAtDescending(selected).slice(0, limit) : selected;
   const [missions, accessData] = await Promise.all([readMissions(), readAccessData()]);
   const almanacByPortal = await readAlmanacResponses(
     stations.map((station) => station.portal),

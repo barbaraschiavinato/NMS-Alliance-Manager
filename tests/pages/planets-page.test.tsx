@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlanetDestination } from "@/components/cards/planet-destination-card";
 import { PlanetsPage } from "@/components/pages/planets-page";
@@ -608,5 +608,40 @@ describe("PlanetsPage", () => {
     await waitFor(() =>
       expect(screen.getByRole("img", { name: `Captain · ${t("admin.administrator")}` })).toBeInTheDocument(),
     );
+  });
+});
+
+describe("PlanetsPage receiving all planets later", () => {
+  const props = {
+    alliance: defaultAlliance,
+    currentMember: member,
+    planets: [planet()],
+    almanacLookupFailed: false,
+    missionCount: 0,
+    stationCount: 0,
+  };
+
+  it("keeps the filters waiting until every planet has arrived", async () => {
+    mockFetch();
+    let finish: (value: { planets: PlanetDestination[]; almanacLookupFailed: boolean }) => void = () => {};
+    const allDestinations = new Promise<{ planets: PlanetDestination[]; almanacLookupFailed: boolean }>(
+      (resolve) => (finish = resolve),
+    );
+    const { container } = renderPage(<PlanetsPage {...props} allDestinations={allDestinations} />);
+
+    expect(screen.getAllByText("Home Base").length).toBeGreaterThan(0);
+    expect(container.querySelector(".planet-sticky-filters")).toHaveAttribute("inert");
+
+    await act(async () => finish({ planets: [planet(), frozen], almanacLookupFailed: false }));
+
+    expect(container.querySelector(".planet-sticky-filters")).not.toHaveAttribute("inert");
+    expect(screen.getByText("Glacia")).toBeInTheDocument();
+  });
+
+  it("says so when the rest cannot be loaded", async () => {
+    mockFetch();
+    renderPage(<PlanetsPage {...props} allDestinations={Promise.resolve(null)} />);
+
+    expect(await screen.findByText(t("errors.request_failed"))).toBeInTheDocument();
   });
 });

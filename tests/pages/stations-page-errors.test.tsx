@@ -309,6 +309,8 @@ describe("StationsPage action errors", () => {
       stationRoutes([], {
         "GET /api/stations": vi
           .fn()
+          // The opening asks twice: the first page and the full list.
+          .mockReturnValueOnce({ stations: [station({ ownerId: "other-1", ownerName: "Other" })] })
           .mockReturnValueOnce({ stations: [station({ ownerId: "other-1", ownerName: "Other" })] })
           .mockReturnValue(json({ error: "Refresh failed." }, 500)),
         "/api/missions/verify-system": { found: true },
