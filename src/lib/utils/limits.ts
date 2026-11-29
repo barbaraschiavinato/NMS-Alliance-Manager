@@ -5,6 +5,10 @@ export const newItemWindowMs = 7 * 24 * 60 * 60 * 1000;
 
 /** Largest image accepted by every upload (alliance branding, pet pictures). */
 export const imageUploadMaxBytes = 5 * 1024 * 1024;
+// Longest side of the pictures kept after upload (shrinkImage).
+export const logoImageMaxSide = 512;
+export const bannerImageMaxSide = 1920;
+export const photoImageMaxSide = 1600;
 
 /** Field lengths shared by farms and pets. */
 export const itemNameMaxLength = 80;

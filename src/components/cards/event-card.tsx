@@ -13,12 +13,14 @@ import { eventLocationLabel, formatEventPeriod } from "@/components/cards/event-
 import { eventDetailHref } from "@/lib/navigation/detail-links";
 import { isOngoingEvent } from "@/lib/events/events";
 import type { EventView } from "@/lib/events/event-views";
+import { imageLoading } from "@/lib/utils/image-loading";
 
 export function EventCard({
   event,
   currentMemberId,
   now,
   full = false,
+  eagerImage = false,
   onEdit,
   onDuplicate,
   onRemove,
@@ -28,6 +30,7 @@ export function EventCard({
   now: number;
   // The detail page card: no link to itself and a larger image.
   full?: boolean;
+  eagerImage?: boolean;
   onEdit: (event: EventView) => void;
   onDuplicate: (event: EventView) => void;
   onRemove: (event: EventView) => void;
@@ -75,7 +78,15 @@ export function EventCard({
           title={t("pets.enlarge_image", { name: event.title })}
           type="button"
         >
-          <Image alt="" className="event-card-image" height={360} src={event.imageUrl} unoptimized width={640} />
+          <Image
+            {...imageLoading(eagerImage)}
+            alt=""
+            className="event-card-image"
+            height={360}
+            src={event.imageUrl}
+            unoptimized
+            width={640}
+          />
         </button>
       )}
       <p className="event-card-description">{event.description}</p>

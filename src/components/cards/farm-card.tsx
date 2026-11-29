@@ -18,6 +18,7 @@ import { useLocale } from "@/components/providers/locale-provider";
 import { isFarmPlant, type Farm } from "@/lib/farms/farms";
 import { farmDetailHref, type DetailOrigin } from "@/lib/navigation/detail-links";
 import { plantResourceProduct } from "@/lib/planets/plant-products";
+import { imageLoading } from "@/lib/utils/image-loading";
 
 export type FarmEntry = Farm &
   Readonly<{
@@ -34,6 +35,7 @@ export function FarmCard({
   onEdit,
   onRemove,
   hideDetailLink = false,
+  eagerImage = false,
   detailOrigin,
   hideStationLink = false,
 }: Readonly<{
@@ -43,6 +45,7 @@ export function FarmCard({
   onEdit?: (farm: FarmEntry) => void;
   onRemove?: (farm: FarmEntry) => void;
   hideDetailLink?: boolean;
+  eagerImage?: boolean;
   detailOrigin?: DetailOrigin;
   hideStationLink?: boolean;
 }>) {
@@ -61,6 +64,7 @@ export function FarmCard({
       <div className="farm-card-heading">
         {farm.planetImageUrl && (
           <Image
+            {...imageLoading(eagerImage)}
             alt=""
             className="station-card-planet-image"
             height={112}

@@ -14,6 +14,7 @@ import { SystemFacts } from "@/components/shared/system-facts";
 import { SystemFeatureBadge } from "@/components/shared/system-feature-badge";
 import { stationDetailHref } from "@/lib/navigation/detail-links";
 import { isNewItem } from "@/lib/utils/limits";
+import { eagerImageCount } from "@/lib/utils/image-loading";
 
 export function PlanetStationHeading({
   station,
@@ -112,6 +113,12 @@ export function PlanetList({
   showStationLink?: boolean;
   visits?: PlanetVisitControls;
 }>) {
+  const firstPlanets = new Set(
+    groups
+      .flatMap((group) => group.planets)
+      .slice(0, eagerImageCount)
+      .map((planet) => planet.id),
+  );
   return (
     <div className="planet-station-groups">
       {groups.map(({ station, planets: groupPlanets }) => (
@@ -127,7 +134,13 @@ export function PlanetList({
           />
           <div className="planet-mission-list">
             {groupPlanets.map((planet) => (
-              <PlanetDestinationCard key={planet.id} onOpen={onOpen} planet={planet} visits={visits} />
+              <PlanetDestinationCard
+                eagerImage={firstPlanets.has(planet.id)}
+                key={planet.id}
+                onOpen={onOpen}
+                planet={planet}
+                visits={visits}
+              />
             ))}
           </div>
         </section>

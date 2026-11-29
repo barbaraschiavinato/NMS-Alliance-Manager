@@ -8,7 +8,8 @@ import { galaxyNames } from "@/lib/planets/galaxies";
 import { TaxiNotificationAdmin } from "@/components/shared/taxi-notification-controls";
 import { EventNotificationAdmin } from "@/components/shared/event-notification-controls";
 import { MemberNotificationAdmin } from "@/components/shared/member-notification-controls";
-import { imageUploadMaxBytes } from "@/lib/utils/limits";
+import { bannerImageMaxSide, imageUploadMaxBytes, logoImageMaxSide } from "@/lib/utils/limits";
+import { shrinkImage } from "@/lib/utils/shrink-image";
 
 export function AdminPanel({
   onClose,
@@ -63,7 +64,9 @@ export function AdminPanel({
     setBusy(true);
     setError("");
     try {
-      const url = await uploadImageFile(file);
+      const url = await uploadImageFile(
+        await shrinkImage(file, kind === "logoUrl" ? logoImageMaxSide : bannerImageMaxSide),
+      );
       setSettings((current) => ({ ...current, [kind]: url }));
       setMessage(t("admin.image_uploaded_save_to_publish_the_changes"));
     } catch (error_) {
