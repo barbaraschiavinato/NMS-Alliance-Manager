@@ -24,6 +24,7 @@ import {
 } from "@/components/cards/station-card/parts";
 import type { StationCardProps } from "@/components/cards/station-card/parts";
 import { isNewItem } from "@/lib/utils/limits";
+import { imageLoading } from "@/lib/utils/image-loading";
 
 export function StationCardExtended({
   allianceName,
@@ -95,8 +96,7 @@ export function StationCardExtended({
       {planetImageUrl && (
         <Image
           alt=""
-          fetchPriority={eagerImage ? "high" : undefined}
-          loading={eagerImage ? "eager" : "lazy"}
+          {...imageLoading(eagerImage)}
           className="station-card-planet-image"
           height={112}
           src={planetImageUrl}

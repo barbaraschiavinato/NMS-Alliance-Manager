@@ -29,6 +29,7 @@ import { DetailBackLink, DetailSection, useDetailReturn } from "@/components/sha
 import { StationsPage, type StationDetail } from "@/components/pages/stations-page";
 import { detailOrigins, stationId, type DetailOrigin } from "@/lib/navigation/detail-links";
 import { dispatchAppEvent } from "@/lib/navigation/app-events";
+import { eagerImageCount } from "@/lib/utils/image-loading";
 
 type FarmTab = "all" | "mine";
 type FarmFilterValues = Readonly<{ plant: string; mineral: string }>;
@@ -265,8 +266,9 @@ export function FarmsPage({
 
   const cards = (
     <ul className={`farm-list${detail ? " farm-detail-list" : ""}`}>
-      {(detail ? detailFarms : pagination.items).map((farm) => (
+      {(detail ? detailFarms : pagination.items).map((farm, index) => (
         <FarmCard
+          eagerImage={index < eagerImageCount}
           currentMemberId={member.publicId}
           farm={farm}
           detailOrigin={detail ? "planets" : undefined}

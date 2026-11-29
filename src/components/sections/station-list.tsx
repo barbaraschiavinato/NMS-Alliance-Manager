@@ -17,9 +17,7 @@ import { useLocale } from "@/components/providers/locale-provider";
 import { Pagination, usePagination } from "@/components/shared/pagination";
 import { listPageSize } from "@/lib/navigation/pagination";
 import { isSameSystem } from "@/lib/navigation/detail-links";
-
-// Cards that can be on screen when the list opens; the other pictures stay lazy.
-const eagerStationImages = 3;
+import { eagerImageCount } from "@/lib/utils/image-loading";
 
 export function StationList({
   allianceName,
@@ -197,7 +195,7 @@ export function StationList({
         <ul className="station-list station-list-cards">
           {pagination.items.map((station, index) => (
             <StationCard
-              eagerImage={index < eagerStationImages}
+              eagerImage={index < eagerImageCount}
               allianceName={allianceName}
               isAllianceHub={Boolean(
                 allianceHub && /^[0-9A-F]{12}$/i.test(allianceHub.portal) && isSameSystem(station, allianceHub),

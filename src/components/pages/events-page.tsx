@@ -25,6 +25,9 @@ import type { TaxiStationOption } from "@/lib/messages/private-messages-store";
 import { dispatchAppEvent } from "@/lib/navigation/app-events";
 import { detailOrigins, eventDetailHref, type DetailOrigin } from "@/lib/navigation/detail-links";
 import { listPageSize } from "@/lib/navigation/pagination";
+import { shrinkImage } from "@/lib/utils/shrink-image";
+import { photoImageMaxSide } from "@/lib/utils/limits";
+import { eagerImageCount } from "@/lib/utils/image-loading";
 
 export type EventDetail = Readonly<{ id: string; origin: DetailOrigin }>;
 type ViewMode = "compact" | "extended";
@@ -160,7 +163,7 @@ export function EventsPage({
       "payload",
       JSON.stringify({ ...(editing ? { id: editing.id } : {}), ...fields, ...(removeImage ? { removeImage } : {}) }),
     );
-    if (image) form.set("image", image);
+    if (image) form.set("image", await shrinkImage(image, photoImageMaxSide));
     const saved = await eventRequest("/api/events", editing ? "PATCH" : "POST", { body: form });
     // Saving answers with every event: the detail page picks its own by ID.
     setEvents(saved.events);
@@ -336,8 +339,9 @@ export function EventsPage({
                 <EventDayList events={pagination.items} now={now} />
               ) : (
                 <ul className="event-list">
-                  {pagination.items.map((event) => (
+                  {pagination.items.map((event, index) => (
                     <EventCard
+                      eagerImage={index < eagerImageCount}
                       currentMemberId={member.publicId}
                       event={event}
                       key={event.id}

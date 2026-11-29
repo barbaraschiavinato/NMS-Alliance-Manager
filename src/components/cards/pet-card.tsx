@@ -21,6 +21,7 @@ import { GalaxyLabel } from "@/components/cards/station-card/parts";
 import { useLocale } from "@/components/providers/locale-provider";
 import { petClassColors, petClassKeys, type Pet } from "@/lib/pets/pets";
 import { petDetailHref, type DetailOrigin } from "@/lib/navigation/detail-links";
+import { imageLoading } from "@/lib/utils/image-loading";
 
 export type PetEntry = Omit<Pet, "imagePath"> &
   Readonly<{
@@ -40,6 +41,7 @@ export function PetCard({
   onRemove,
   hideStationLink = false,
   hideDetailLink = false,
+  eagerImage = false,
   detailOrigin,
   onMessageOwner,
 }: Readonly<{
@@ -50,6 +52,7 @@ export function PetCard({
   onRemove?: (pet: PetEntry) => void;
   hideStationLink?: boolean;
   hideDetailLink?: boolean;
+  eagerImage?: boolean;
   detailOrigin?: DetailOrigin;
   // Opens the egg trade message to the discoverer; without it the egg is only an indicator.
   onMessageOwner?: (pet: PetEntry) => void;
@@ -76,7 +79,15 @@ export function PetCard({
             onClick={() => setImageOpen(true)}
             type="button"
           >
-            <Image alt="" className="pet-card-image" height={112} src={pet.imageUrl} unoptimized width={112} />
+            <Image
+              {...imageLoading(eagerImage)}
+              alt=""
+              className="pet-card-image"
+              height={112}
+              src={pet.imageUrl}
+              unoptimized
+              width={112}
+            />
           </button>
         )}
         <span className="pet-card-title-copy">

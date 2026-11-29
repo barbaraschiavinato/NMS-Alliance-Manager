@@ -20,6 +20,7 @@ import type { AlmanacDiscoveryCounts } from "@/lib/almanac/almanac-discovery-cou
 import { PlanetDiscoveryCounts } from "@/components/shared/planet-discovery-counts";
 import { GlyphStrip } from "@/components/shared/portal-address-field";
 import { useLocale } from "@/components/providers/locale-provider";
+import { imageLoading } from "@/lib/utils/image-loading";
 
 export type PlanetDestination = Readonly<{
   id: string;
@@ -117,7 +118,9 @@ export function PlanetDestinationCard({
   planet,
   onOpen,
   visits,
+  eagerImage = false,
 }: Readonly<{
+  eagerImage?: boolean;
   planet: PlanetDestination;
   onOpen: (planet: PlanetDestination) => void;
   visits?: PlanetVisitControls;
@@ -140,7 +143,15 @@ export function PlanetDestinationCard({
     <div className={className || undefined}>
       <button className="planet-mission-card" onClick={() => onOpen(planet)} type="button">
         {planet.imageUrl ? (
-          <Image alt="" className="planet-mission-image" height={96} src={planet.imageUrl} unoptimized width={96} />
+          <Image
+            {...imageLoading(eagerImage)}
+            alt=""
+            className="planet-mission-image"
+            height={96}
+            src={planet.imageUrl}
+            unoptimized
+            width={96}
+          />
         ) : (
           <PlanetPlaceholderIcon aria-hidden="true" className="planet-mission-icon" size={19} />
         )}

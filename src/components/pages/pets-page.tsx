@@ -29,6 +29,9 @@ import { StationsPage, type StationDetail } from "@/components/pages/stations-pa
 import type { PlanetDestination } from "@/components/cards/planet-destination-card";
 import { DetailBackLink, DetailSection, useDetailReturn } from "@/components/shared/detail-page";
 import { dispatchAppEvent } from "@/lib/navigation/app-events";
+import { shrinkImage } from "@/lib/utils/shrink-image";
+import { photoImageMaxSide } from "@/lib/utils/limits";
+import { eagerImageCount } from "@/lib/utils/image-loading";
 
 type PetTab = "all" | "mine";
 type ToastState = Readonly<{ message: string; tone: "success" | "error" }>;
@@ -53,7 +56,7 @@ async function petRequest(
   } else {
     const form = new FormData();
     form.set("payload", JSON.stringify(body));
-    if (image) form.set("image", image);
+    if (image) form.set("image", await shrinkImage(image, photoImageMaxSide));
     init = { body: form };
   }
   const url = detailId
@@ -373,8 +376,9 @@ export function PetsPage({
                 </p>
               ) : (
                 <ul className="pet-list">
-                  {pagination.items.map((pet) => (
+                  {pagination.items.map((pet, index) => (
                     <PetCard
+                      eagerImage={index < eagerImageCount}
                       currentMemberId={member.publicId}
                       key={pet.id}
                       onEdit={(selected) => setDialog({ pet: selected })}
