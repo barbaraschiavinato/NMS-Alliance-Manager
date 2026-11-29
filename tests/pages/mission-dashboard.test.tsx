@@ -342,7 +342,7 @@ describe("MissionDashboard as a normal user", () => {
     const titles = missions.map((mission) => mission.title);
     const order = screen
       .getAllByRole("link")
-      .map((link) => link.textContent ?? "")
+      .map((link) => link.getAttribute("aria-label") ?? "")
       .filter((text) => titles.includes(text));
     expect(order).toEqual(["My normal", "Oldest urgent", "Older high", "Newest normal", "Done urgent"]);
   });

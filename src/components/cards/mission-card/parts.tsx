@@ -22,7 +22,7 @@ import {
   type PlanetSystemStatusAuthors,
   type PlanetSystemStatuses,
 } from "@/lib/planets/planet-system-status";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useId } from "react";
 import { type MemberMessageContext } from "@/components/modals/member-card-dialog";
 import { useLocale } from "@/components/providers/locale-provider";
 import { useAlmanacCacheOnly } from "@/components/providers/almanac-cache-policy";
@@ -271,9 +271,17 @@ export function MissionTitle({
   onOpenPlanet: (mission: Mission) => void;
 }>) {
   const { t } = useLocale();
+  const ribbonId = useId();
   if (!hideDetailLink)
     return (
-      <DetailLink className="mission-title" href={missionDetailHref(mission.id, origin)}>
+      // The ribbon is inside the link to be clickable: it describes the link without becoming part of its name.
+      <DetailLink
+        aria-describedby={ribbonId}
+        aria-label={mission.title}
+        className="mission-title"
+        href={missionDetailHref(mission.id, origin)}
+      >
+        <NewMissionRibbon id={ribbonId} mission={mission} />
         {mission.title}
       </DetailLink>
     );
@@ -284,6 +292,7 @@ export function MissionTitle({
       onClick={() => onOpenPlanet(mission)}
       type="button"
     >
+      <NewMissionRibbon mission={mission} />
       {mission.title}
     </button>
   );
@@ -647,11 +656,11 @@ export function missionPriorityCardClass(mission: Mission): string {
   return priority ? ` mission-card-pulse mission-card-pulse-${priority}` : "";
 }
 
-export function NewMissionRibbon({ mission }: Readonly<{ mission: Mission }>) {
+export function NewMissionRibbon({ mission, id }: Readonly<{ mission: Mission; id?: string }>) {
   const { t } = useLocale();
   if (mission.status === "completed")
     return (
-      <span className="station-new-ribbon-clip">
+      <span className="station-new-ribbon-clip" id={id}>
         <span className="station-new-ribbon station-completed-ribbon">{t("missions.status_completed")}</span>
       </span>
     );
@@ -665,7 +674,7 @@ export function NewMissionRibbon({ mission }: Readonly<{ mission: Mission }>) {
           ? ["station-priority-ribbon", "missions.priority_ribbon"]
           : ["station-available-ribbon", "missions.available_ribbon"];
     return (
-      <span className="station-new-ribbon-clip">
+      <span className="station-new-ribbon-clip" id={id}>
         <span className={`station-new-ribbon ${className}`}>{t(label)}</span>
       </span>
     );
