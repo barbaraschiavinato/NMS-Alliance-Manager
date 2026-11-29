@@ -209,7 +209,6 @@ describe("GET /api/stations", () => {
     expect(response.status).toBe(200);
     const { stations } = (await response.json()) as { stations: StationView[] };
     expect(stations[0].planet).toMatchObject({
-      portal: P1,
       pictures: { disc: "/planets/planet-one.jpg" },
       lines: { headline: { word: "Planet One" }, band: { star: { word: "Yellow" } } },
     });
@@ -239,7 +238,6 @@ describe("GET /api/stations", () => {
     expect(response.status).toBe(200);
     const { stations } = (await response.json()) as { stations: StationView[] };
     expect(stations[0].planet).toMatchObject({
-      portal: P1,
       pictures: { disc: "/planets/planet-one.jpg" },
       lines: { headline: { word: "Planet One" }, band: { star: { word: "Yellow" } } },
     });
@@ -255,7 +253,7 @@ describe("GET /api/stations", () => {
     const response = await getStations();
 
     expect(response.status).toBe(200);
-    expect((await response.json()).stations[0].planet).toEqual(planet);
+    expect((await response.json()).stations[0].planet).toEqual({ lines: planet.lines, pictures: planet.pictures });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -285,7 +283,6 @@ describe("GET /api/stations", () => {
     expect(stations[0]).toMatchObject({
       portal: stationPortal,
       planet: {
-        portal: planetOnePortal,
         pictures: { disc: "/planets/planet-one.jpg" },
         lines: { headline: { word: "Hedna XVII" }, band: { star: { word: "Yellow" } } },
       },
@@ -313,7 +310,6 @@ describe("GET /api/stations", () => {
     expect(response.status).toBe(200);
     const { stations } = (await response.json()) as { stations: StationView[] };
     expect(stations[0].planet).toMatchObject({
-      portal: P1,
       pictures: { disc: "/planets/planet-one.jpg" },
       lines: { headline: { word: "Planet One" }, band: { star: { word: "Yellow" } } },
     });
@@ -365,7 +361,7 @@ describe("GET /api/stations", () => {
       ownerName: owner.nmsName,
       ownerNmsName: owner.nmsName,
       ownerImage: "https://img.example/o.png",
-      planet: { portal: P0, lines: { headline: { word: "Eden" } } },
+      planet: { lines: { headline: { word: "Eden" } } },
       hasMissions: true,
       canOpenOwnSpecialtyMission: true,
       specialtyMissionId: "M-1",
@@ -546,9 +542,10 @@ describe("POST /api/stations", () => {
     const response = await post({ portal: Q0, galaxy: 0 });
 
     expect(response.status).toBe(201);
-    expect((await response.json()).stations.find((station: StationView) => station.portal === Q0).planet).toEqual(
-      planet,
-    );
+    expect((await response.json()).stations.find((station: StationView) => station.portal === Q0).planet).toEqual({
+      lines: planet.lines,
+      pictures: planet.pictures,
+    });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(readDataFile<Record<string, Record<string, unknown>>>("almanac.json")[`1${Q0.slice(1)}`]["0"]).toEqual(
       planet,
@@ -822,5 +819,27 @@ describe("GET /api/stations filtered by system", () => {
     expect(await read("")).toHaveLength(3);
     expect(await read("&systemPortal=nope&galaxy=0")).toHaveLength(3);
     expect(await read(`&systemPortal=${P0}`)).toHaveLength(3);
+  });
+});
+
+describe("GET /api/stations planet data", () => {
+  it("sends only the lines and the disc picture of each planet", async () => {
+    const lines = { headline: { word: "Eden" }, band: { star: { word: "Yellow" } } };
+    writeDataFile("almanac.json", {
+      "1123456789AB": {
+        0: {
+          portal: "1123456789AB",
+          lines,
+          pictures: { disc: "/planets/disc.jpg", card: "/planets/card.jpg" },
+          carries: [{ name: "Gold" }],
+          discoveries: { flora: 3 },
+        },
+      },
+    });
+    signInAs(cast.user);
+
+    const { stations } = (await (await getStations()).json()) as { stations: StationView[] };
+
+    expect(stations[0].planet).toEqual({ lines, pictures: { disc: "/planets/disc.jpg" } });
   });
 });

@@ -383,7 +383,9 @@ async function readStations(
       ownerNmsName: owner?.nmsName ?? "",
       ...(owner?.publicId ? { ownerMemberId: owner.publicId } : {}),
       ...(owner?.image ? { ownerImage: owner.image } : {}),
-      planet: almanacByPortal[station.portal]?.find((entry) => entry.galaxy === station.galaxy)?.response ?? null,
+      planet: stationPlanet(
+        almanacByPortal[station.portal]?.find((entry) => entry.galaxy === station.galaxy)?.response,
+      ),
       hasMissions: matchingMissions.length > 0,
       canOpenOwnSpecialtyMission,
       ...(specialtyMission ? { specialtyMissionId: specialtyMission.id } : {}),
@@ -397,6 +399,17 @@ async function readStations(
       availableSpecialties,
     };
   });
+}
+
+// The list sends every station, so each planet carries only what its card and the search read: the Almanac lines and
+// the disc picture. The rest of the response (two thirds of it) stays in the cache.
+function stationPlanet(response: Record<string, unknown> | undefined) {
+  if (!response) return null;
+  const pictures = response.pictures as Record<string, unknown> | null | undefined;
+  return {
+    ...(response.lines === undefined ? {} : { lines: response.lines }),
+    ...(typeof pictures?.disc === "string" ? { pictures: { disc: pictures.disc } } : {}),
+  };
 }
 
 async function cacheStationPlanet(portal: string, galaxy: number) {
