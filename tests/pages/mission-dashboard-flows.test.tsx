@@ -114,6 +114,25 @@ describe("MissionDashboard loading failures", () => {
   });
 });
 
+describe("MissionDashboard in a system detail", () => {
+  it("loads only its system, and every station while the mission form is open", async () => {
+    const { requests } = mockFetch(dashboardRoutes([makeMission({ id: "m-a", title: "Alpha" })]));
+    const { user } = renderPage(
+      <MissionDashboard
+        alliance={defaultAlliance}
+        currentMember={moderator}
+        sidebarStationCount={0}
+        systemScope={{ portal: "1234567890AB", galaxy: 0 }}
+      />,
+    );
+    const searches = () => requests("GET", "/api/stations").map((call) => call.url.search);
+
+    await waitFor(() => expect(searches()).toEqual(["?systemPortal=1234567890AB&galaxy=0"]));
+    await user.click(await screen.findByRole("button", { name: `${t("common.edit")} Alpha` }));
+    await waitFor(() => expect(searches()).toEqual(["?systemPortal=1234567890AB&galaxy=0", ""]));
+  });
+});
+
 describe("MissionDashboard status tabs", () => {
   it("separates assigned and unassigned pending missions", async () => {
     mockFetch(
