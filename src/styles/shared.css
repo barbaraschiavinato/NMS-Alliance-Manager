@@ -472,3 +472,7 @@ body:has(.sidebar-compact) .dialog-heading .icon-button svg { width: 26px; heigh
   opacity: .55;
   cursor: not-allowed;
 }
+
+/* A list showing its first page only: controls wait for the full list, and their counts would be wrong. */
+.list-controls-partial { opacity: .55; }
+.list-controls-partial .filter-tab > span { visibility: hidden; }

@@ -1259,3 +1259,106 @@ function planetlessName() {
     planet: { lines: { headline: { word: "Planetia" } } },
   });
 }
+
+describe("StationsPage opening in two steps", () => {
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      station({ portal: `1${index.toString(16).padStart(3, "0")}567890AB`.toUpperCase(), name: `Base ${index}` }),
+    );
+
+  it("shows the newest stations while the full list loads, with the controls waiting", async () => {
+    let finish: (value: unknown) => void = () => {};
+    const full = new Promise((resolve) => (finish = resolve));
+    const { requests } = mockFetch(
+      stationRoutes([], {
+        "GET /api/stations?limit=50": { stations: many(50) },
+        "GET /api/stations": () => full,
+      }),
+    );
+    const { container } = renderStations();
+
+    expect((await screen.findAllByText("Base 0")).length).toBeGreaterThan(0);
+    expect(container.querySelector(".station-toolbar")).toHaveAttribute("inert");
+    expect(screen.queryByRole("navigation", { name: t("common.pagination") })).toBeNull();
+    expect(requests("GET", "/api/stations").map((call) => call.url.search)).toEqual(["?limit=50", ""]);
+
+    await act(async () => finish({ stations: many(60) }));
+
+    expect(container.querySelector(".station-toolbar")).not.toHaveAttribute("inert");
+    expect(screen.getByRole("navigation", { name: t("common.pagination") })).toBeInTheDocument();
+  });
+
+  it("asks only for the full list when a search is already set", async () => {
+    const { requests } = mockFetch(stationRoutes([station()]));
+    renderStations(ranger, { initialSearch: "Home" });
+
+    expect((await screen.findAllByText("Home Base")).length).toBeGreaterThan(0);
+    expect(requests("GET", "/api/stations").map((call) => call.url.search)).toEqual([""]);
+  });
+});
+
+describe("StationsPage opening answers out of order", () => {
+  const page = Array.from({ length: 50 }, (_, index) =>
+    station({ portal: `1${index.toString(16).padStart(3, "0")}567890AB`.toUpperCase(), name: `Early ${index}` }),
+  );
+
+  it("ignores a first page that arrives after the full list", async () => {
+    let finish: (value: unknown) => void = () => {};
+    const first = new Promise((resolve) => (finish = resolve));
+    mockFetch(
+      stationRoutes([], { "GET /api/stations?limit=50": () => first, "GET /api/stations": { stations: [station()] } }),
+    );
+    const { container } = renderStations();
+    expect((await screen.findAllByText("Home Base")).length).toBeGreaterThan(0);
+
+    await act(async () => finish({ stations: page }));
+
+    expect(screen.queryByText("Early 0")).toBeNull();
+    expect(container.querySelector(".station-toolbar")).not.toHaveAttribute("inert");
+  });
+
+  it.each([
+    ["the first page fails", json({ error: "boom" }, 500)],
+    ["the first page is shorter than a page", { stations: [station({ name: "Short" })] }],
+  ])("waits for the full list when %s", async (_label, answer) => {
+    mockFetch(
+      stationRoutes([], { "GET /api/stations?limit=50": answer, "GET /api/stations": { stations: [station()] } }),
+    );
+    renderStations();
+
+    expect((await screen.findAllByText("Home Base")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Short")).toBeNull();
+  });
+});
+
+describe("StationsPage changes during the opening", () => {
+  it("keeps a removal made before the full list arrives", async () => {
+    let finish: (value: unknown) => void = () => {};
+    const full = new Promise((resolve) => (finish = resolve));
+    const page = Array.from({ length: 50 }, (_, index) =>
+      station({ portal: `1${index.toString(16).padStart(3, "0")}567890AB`.toUpperCase(), name: `Early ${index}` }),
+    );
+    mockFetch(
+      stationRoutes([], {
+        "GET /api/stations?limit=50": { stations: page },
+        "GET /api/stations": () => full,
+        "DELETE /api/stations": { stations: [station({ name: "Remaining" })] },
+      }),
+    );
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { user } = renderStations();
+    const removeLabel = t("stations.remove_portal_portal_in_galaxy_from_owner_s_archive", {
+      portal: page[0].portal,
+      galaxy: galaxyLabel(0),
+      owner: "Ranger One",
+    });
+
+    await user.click(await screen.findByRole("button", { name: removeLabel }));
+    expect((await screen.findAllByText("Remaining")).length).toBeGreaterThan(0);
+    // The answer to the opening request still holds the removed station: it must not come back.
+    await act(async () => finish({ stations: page }));
+
+    expect(screen.getAllByText("Remaining").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Early 0")).toBeNull();
+  });
+});

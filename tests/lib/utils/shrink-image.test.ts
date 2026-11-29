@@ -50,6 +50,7 @@ describe("shrinkImage", () => {
   it.each([
     ["the result is not smaller", () => stubCanvas(new Blob([new Uint8Array(1000)], { type: "image/webp" }))],
     ["encoding fails", () => stubCanvas(null)],
+    ["there is no canvas context", () => vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)],
     ["the picture cannot be decoded", () => vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error()))],
   ])("returns the original file when %s", async (_label, arrange) => {
     arrange();

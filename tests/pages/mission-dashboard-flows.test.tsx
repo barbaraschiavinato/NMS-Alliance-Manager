@@ -642,3 +642,26 @@ describe("MissionDashboard profile panel", () => {
     expect(requests("PATCH", "/api/profile")).toHaveLength(1);
   });
 });
+
+describe("MissionDashboard mission form in a system detail", () => {
+  it("keeps the system's stations when the full list cannot be loaded", async () => {
+    const { requests } = mockFetch(
+      dashboardRoutes([makeMission({ id: "m-a", title: "Alpha" })], {
+        "GET /api/stations?systemPortal=1234567890AB&galaxy=0": { stations: [] },
+        "GET /api/stations": json({}, 500),
+      }),
+    );
+    const { user } = renderPage(
+      <MissionDashboard
+        alliance={defaultAlliance}
+        currentMember={moderator}
+        sidebarStationCount={0}
+        systemScope={{ portal: "1234567890AB", galaxy: 0 }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: `${t("common.edit")} Alpha` }));
+    await waitFor(() => expect(requests("GET", "/api/stations")).toHaveLength(2));
+    expect(screen.getByRole("dialog", { name: t("missions.edit_mission") })).toBeInTheDocument();
+  });
+});

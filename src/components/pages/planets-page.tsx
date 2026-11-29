@@ -28,6 +28,7 @@ import {
   PlanetFilters,
   type PlanetFilterValues,
 } from "@/components/forms/planet-filters";
+import { LoadingSpinner } from "@/components/shared/loading-spinner";
 
 function planetMatchesSearch(planet: PlanetDestination, query: string) {
   return `${planet.almanacSearchIndex} ${planet.planetPortal} ${planet.almanacName ?? ""}`
@@ -64,8 +65,9 @@ function systemFactValue(planet: PlanetDestination, label: string) {
 export function PlanetsPage({
   alliance,
   currentMember,
-  planets,
-  almanacLookupFailed,
+  planets: firstPlanets,
+  almanacLookupFailed: firstLookupFailed,
+  allDestinations,
   missionCount,
   stationCount,
   offlineCount,
@@ -79,6 +81,8 @@ export function PlanetsPage({
   currentMember: AllianceMember;
   planets: PlanetDestination[];
   almanacLookupFailed: boolean;
+  /** When given, "planets" holds the first systems only and this brings all of them (null if it failed). */
+  allDestinations?: Promise<{ planets: PlanetDestination[]; almanacLookupFailed: boolean } | null>;
   missionCount: number;
   stationCount: number;
   offlineCount?: number;
@@ -90,9 +94,26 @@ export function PlanetsPage({
 }>) {
   const { t, systemLabel } = useLocale();
   const [renderedAt] = useState(() => Date.now());
+  const [all, setAll] = useState<{ planets: PlanetDestination[]; almanacLookupFailed: boolean } | null>(null);
+  const [allFailed, setAllFailed] = useState(false);
   useEffect(() => {
-    if (!embedded && !almanacLookupFailed) storePlanetCount(planets.length);
-  }, [almanacLookupFailed, embedded, planets.length]);
+    let active = true;
+    void allDestinations?.then((result) => {
+      if (!active) return;
+      if (result) setAll(result);
+      setAllFailed(!result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [allDestinations]);
+  // True while only the first systems are here: filters, search, pages and totals wait for the rest.
+  const partial = Boolean(allDestinations) && !all;
+  const planets = (allDestinations && all?.planets) || firstPlanets;
+  const almanacLookupFailed = (allDestinations && all?.almanacLookupFailed) || firstLookupFailed;
+  useEffect(() => {
+    if (!embedded && !partial && !almanacLookupFailed) storePlanetCount(planets.length);
+  }, [almanacLookupFailed, embedded, partial, planets.length]);
   const [pageMember, setPageMember] = useState(currentMember);
   const [allianceSettings, setAllianceSettings] = useState(alliance);
   const [adminOpen, setAdminOpen] = useState(false);
@@ -296,7 +317,7 @@ export function PlanetsPage({
           currentMember={pageMember}
           missionCount={missionCount}
           stationCount={stationCount}
-          planetCount={planets.length}
+          planetCount={partial ? undefined : planets.length}
           offlineCount={offlineCount}
           userCount={userCount}
           settings={allianceSettings}
@@ -334,7 +355,7 @@ export function PlanetsPage({
               <DetailSection title={featuredPlanet ? "details.system_and_planets" : undefined}>
                 {almanacLookupFailed && <p className="form-error">{t("planet.almanac_partial_lookup_failed")}</p>}
                 {!embedded && (
-                  <div className="planet-sticky-filters">
+                  <div className={`planet-sticky-filters${partial ? " list-controls-partial" : ""}`} inert={partial}>
                     <PlanetFilters
                       hasActiveFilters={hasActiveFilters}
                       onChange={updateFilter}
@@ -348,7 +369,7 @@ export function PlanetsPage({
                     <PlanetActiveFilters onChange={updateFilter} onReset={resetFilters} values={filters} />
                   </div>
                 )}
-                {filteredPlanets.length === 0 ? (
+                {filteredPlanets.length === 0 && partial ? null : filteredPlanets.length === 0 ? (
                   <p className="station-list-empty">
                     {t(
                       hasActiveCriteria
@@ -369,7 +390,9 @@ export function PlanetsPage({
                     visits={visitControls}
                   />
                 )}
-                <Pagination {...pagination} />
+                {partial && !allFailed && <LoadingSpinner />}
+                {partial && allFailed && <p className="form-error">{t("errors.request_failed")}</p>}
+                {!partial && <Pagination {...pagination} />}
               </DetailSection>
             </>
           )}

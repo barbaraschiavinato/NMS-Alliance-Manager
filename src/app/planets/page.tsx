@@ -7,7 +7,8 @@ import { getCurrentMember, hasRole } from "@/lib/auth/authorization";
 import { readAccessData } from "@/lib/members/access-store";
 import { readAllStationPortals, readStationPortals } from "@/lib/stations/stations-store";
 import { readMissions } from "@/lib/missions/store";
-import { loadPlanetDestinations } from "@/lib/planets/planet-destinations";
+import { loadPlanetDestinations, newestSystems } from "@/lib/planets/planet-destinations";
+import { planetSystemsPageSize } from "@/lib/navigation/pagination";
 
 export const dynamic = "force-dynamic";
 
@@ -39,12 +40,28 @@ export default async function PlanetsRoute() {
           entries.map((station) => ({ ...station, ownerId: member.publicId })),
         ),
   ]);
-  const destinations = await loadPlanetDestinations(member, accessData.members, missions, stations);
+  // With many stations the page is sent with the first systems only, read from the cache; everything else follows in
+  // the same response, as the promise resolves.
+  const twoSteps = stations.length > planetSystemsPageSize;
+  const first = newestSystems(missions, stations, planetSystemsPageSize);
+  const destinations = twoSteps
+    ? await loadPlanetDestinations(member, accessData.members, first.missions, first.stations, { cacheOnly: true })
+    : await loadPlanetDestinations(member, accessData.members, missions, stations);
+  const allDestinations = twoSteps
+    ? // Deferred so that the first part is sent before this work starts.
+      new Promise((resolve) => setTimeout(resolve, 0))
+        .then(() => loadPlanetDestinations(member, accessData.members, missions, stations))
+        .catch((error: unknown) => {
+          console.error("Unable to load all planets", error);
+          return null;
+        })
+    : undefined;
   return (
     <PlanetsPage
       alliance={alliance}
       currentMember={member}
       {...destinations}
+      allDestinations={allDestinations}
       missionCount={missions.length}
       stationCount={stations.length}
       offlineCount={canManage ? accessData.members.filter((item) => item.offline).length : undefined}

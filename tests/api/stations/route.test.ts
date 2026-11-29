@@ -843,3 +843,38 @@ describe("GET /api/stations planet data", () => {
     expect(stations[0].planet).toEqual({ lines, pictures: { disc: "/planets/disc.jpg" } });
   });
 });
+
+describe("GET /api/stations first page", () => {
+  it("returns the newest stations from the cache, without asking the Almanac", async () => {
+    writeDataFile(
+      "stations-v2.json",
+      [1, 3, 2].map((month) => ({
+        portal: `012${month}456789AB`,
+        galaxy: 0,
+        ownerId: cast.user.publicId,
+        createdAt: `2026-0${month}-01T00:00:00.000Z`,
+      })),
+    );
+    signInAs(cast.user);
+
+    const response = await (await routes()).GET(new Request(`http://localhost${url}?limit=2`));
+    const { stations } = (await response.json()) as { stations: StationView[] };
+
+    expect(stations.map((station) => station.portal)).toEqual(["0123456789AB", "0122456789AB"]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/stations planet without lines", () => {
+  it("sends just the picture", async () => {
+    writeDataFile("almanac.json", {
+      "1123456789AB": { 0: { portal: "1123456789AB", pictures: { disc: "/planets/disc.jpg" } } },
+    });
+    signInAs(cast.user);
+
+    const response = await (await routes()).GET(new Request(`http://localhost${url}?cacheOnly=1`));
+    const { stations } = (await response.json()) as { stations: StationView[] };
+
+    expect(stations[0].planet).toEqual({ pictures: { disc: "/planets/disc.jpg" } });
+  });
+});

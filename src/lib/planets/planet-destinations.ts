@@ -16,6 +16,7 @@ import { readMissions, writeMissions } from "@/lib/missions/store";
 import { almanacDiscoveryCounts, type AlmanacDiscoveryCounts } from "@/lib/almanac/almanac-discovery-counts";
 import { almanacStarCount, almanacSystemFacts, almanacWealth, almanacWord } from "@/lib/almanac/almanac-facts";
 import { almanacImageUrl } from "@/lib/almanac/almanac-config";
+import { sortByCreatedAtDescending } from "@/lib/utils/created-at";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -102,6 +103,17 @@ async function fillEmptyMissionSystemLabels(results: Awaited<ReturnType<typeof l
   } catch (error) {
     console.error("Unable to reconcile mission system labels", error);
   }
+}
+
+// The missions and stations of the systems with the newest stations: the groups the Planets page shows first.
+export function newestSystems(missions: Mission[], stations: OwnedStationPortal[], count: number) {
+  const newest = sortByCreatedAtDescending(stations).slice(0, count);
+  return {
+    missions: missions.filter((mission) =>
+      newest.some((station) => isSameSystem({ portal: mission.systemAddress, galaxy: mission.galaxy }, station)),
+    ),
+    stations: stations.filter((station) => newest.some((first) => isSameSystem(station, first))),
+  };
 }
 
 export async function loadPlanetDestinations(
