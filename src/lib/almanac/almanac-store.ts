@@ -1,6 +1,7 @@
 import { readJsonDocument, writeJsonDocument } from "@/lib/storage/json-document";
 import { memoizedRead } from "@/lib/storage/request-memo";
 import { normalizeAlmanacPictures, normalizeAlmanacPlanet } from "@/lib/almanac/almanac-normalize";
+import { planetOnePortal } from "@/lib/planets/planet-addresses";
 
 type AlmanacResponse = Record<string, unknown>;
 type AlmanacResponseIndex = Record<string, Record<string, AlmanacResponse>>;
@@ -23,6 +24,14 @@ function normalizeAlmanacIndex(value: unknown): AlmanacResponseIndex {
     if (Object.keys(galaxyResponses).length > 0) index[portalCode.toUpperCase()] = galaxyResponses;
   }
   return index;
+}
+
+// A portal starting with 0 is planet 1 (see planetOnePortal), so it is read and written there. Entries archived under
+// the 0 address by earlier versions are still used while planet 1 has none, to avoid asking the Almanac again.
+function cachedGalaxies(index: AlmanacResponseIndex, portalCode: string): Record<string, AlmanacResponse> {
+  const requested = portalCode.toUpperCase();
+  const canonical = planetOnePortal(requested);
+  return { ...(canonical === requested ? {} : index[requested]), ...index[canonical] };
 }
 
 // Plain reads share one copy per request; the serialized read-modify-write cycles below read the store directly, so a
@@ -54,7 +63,7 @@ export async function readAlmanacResponse(
   cacheOnly = false,
 ): Promise<AlmanacResponse | null> {
   const index = await readAlmanacIndex();
-  const response = index[portalCode.toUpperCase()]?.[String(galaxy)];
+  const response = cachedGalaxies(index, portalCode)[String(galaxy)];
   if (!response) return null;
   if (cacheOnly) return normalizeAlmanacPictures(response);
   const normalized = await normalizeAlmanacPlanet(response);
@@ -70,7 +79,7 @@ export async function readAlmanacResponses(
   const results: Record<string, CachedAlmanacPlanet[]> = Object.fromEntries(
     await Promise.all(
       portalCodes.map(async (portalCode) => {
-        const responses = Object.entries(index[portalCode.toUpperCase()] ?? {})
+        const responses = Object.entries(cachedGalaxies(index, portalCode))
           .flatMap(([galaxy, response]) => {
             const galaxyIndex = Number(galaxy);
             return Number.isInteger(galaxyIndex) && galaxyIndex >= 0 && galaxyIndex <= 255
@@ -110,7 +119,7 @@ export async function readAlmanacResponses(
       await writeAlmanacResponses(
         Object.entries(results).flatMap(([portalCode, entries]) =>
           entries
-            .filter((entry) => entry.response !== index[portalCode]?.[String(entry.galaxy)])
+            .filter((entry) => entry.response !== cachedGalaxies(index, portalCode)[String(entry.galaxy)])
             .map((entry) => ({ portalCode, galaxy: entry.galaxy, response: entry.response })),
         ),
       );
@@ -129,7 +138,7 @@ export async function writeAlmanacResponse(
   const normalized = cacheOnly ? normalizeAlmanacPictures(response) : await normalizeAlmanacPlanet(response);
   await serialized(async () => {
     const index = await readAlmanacIndexFromStore();
-    const canonicalCode = portalCode.toUpperCase();
+    const canonicalCode = planetOnePortal(portalCode);
     index[canonicalCode] ??= {};
     index[canonicalCode][String(galaxy)] = normalized;
     await writeAlmanacIndex(index);
@@ -142,7 +151,7 @@ export async function readAlmanacCache(): Promise<(portalCode: string, galaxy: n
       galaxies[galaxy] = normalizeAlmanacPictures(response);
     }
   }
-  return (portalCode, galaxy) => index[portalCode.toUpperCase()]?.[String(galaxy)] ?? null;
+  return (portalCode, galaxy) => cachedGalaxies(index, portalCode)[String(galaxy)] ?? null;
 }
 
 export async function writeAlmanacResponses(
@@ -158,7 +167,7 @@ export async function writeAlmanacResponses(
   await serialized(async () => {
     const index = await readAlmanacIndexFromStore();
     for (const { portalCode, galaxy, response } of normalizedEntries) {
-      const canonicalCode = portalCode.toUpperCase();
+      const canonicalCode = planetOnePortal(portalCode);
       index[canonicalCode] ??= {};
       index[canonicalCode][String(galaxy)] = response;
     }

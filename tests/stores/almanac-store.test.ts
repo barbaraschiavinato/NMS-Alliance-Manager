@@ -149,9 +149,9 @@ describe("reading (local filesystem)", () => {
 
   it("returns nothing when the cache file does not exist", async () => {
     const { readAlmanacResponse, readAlmanacResponses, readAlmanacCache } = await load();
-    expect(await readAlmanacResponse("0123456789AB", 0)).toBeNull();
-    expect(await readAlmanacResponses(["0123456789ab"])).toEqual({ "0123456789AB": [] });
-    expect((await readAlmanacCache())("0123456789AB", 0)).toBeNull();
+    expect(await readAlmanacResponse("5123456789AB", 0)).toBeNull();
+    expect(await readAlmanacResponses(["5123456789ab"])).toEqual({ "5123456789AB": [] });
+    expect((await readAlmanacCache())("5123456789AB", 0)).toBeNull();
     expect(dataFileExists(fileName)).toBe(false);
   });
 
@@ -160,7 +160,7 @@ describe("reading (local filesystem)", () => {
     writeFileSync(`${dataDir()}/${fileName}`, "nope");
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { readAlmanacResponse, writeAlmanacResponse } = await load();
-    expect(await readAlmanacResponse("0123456789AB", 0)).toBeNull();
+    expect(await readAlmanacResponse("5123456789AB", 0)).toBeNull();
     expect(error).toHaveBeenCalledWith(
       "Unreadable almanac.json, starting from an empty document",
       expect.any(SyntaxError),
@@ -168,8 +168,8 @@ describe("reading (local filesystem)", () => {
     expect(dataFileExists(fileName)).toBe(false);
     expect(readdirSync(dataDir()).some((name) => name.startsWith(`${fileName}.corrupt-`))).toBe(true);
 
-    await writeAlmanacResponse("0123456789AB", 0, { portal: "fresh" });
-    expect(await readAlmanacResponse("0123456789AB", 0)).toEqual({ portal: "fresh" });
+    await writeAlmanacResponse("5123456789AB", 0, { portal: "fresh" });
+    expect(await readAlmanacResponse("5123456789AB", 0)).toEqual({ portal: "fresh" });
   });
 
   it("leaves malformed JSON in place when it cannot be moved aside", async () => {
@@ -180,7 +180,7 @@ describe("reading (local filesystem)", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const { readAlmanacResponse } = await load();
-      expect(await readAlmanacResponse("0123456789AB", 0)).toBeNull();
+      expect(await readAlmanacResponse("5123456789AB", 0)).toBeNull();
       expect(dataFileExists(fileName)).toBe(true);
     } finally {
       vi.useRealTimers();
@@ -190,28 +190,28 @@ describe("reading (local filesystem)", () => {
   it("rethrows non-ENOENT read errors", async () => {
     mkdirSync(`${dataDir()}/${fileName}`, { recursive: true });
     const { readAlmanacResponse } = await load();
-    await expect(readAlmanacResponse("0123456789AB", 0)).rejects.toMatchObject({ code: "EISDIR" });
+    await expect(readAlmanacResponse("5123456789AB", 0)).rejects.toMatchObject({ code: "EISDIR" });
   });
 
   it.each([null, [], "text"])("treats a non-object document (%j) as empty", async (value) => {
     writeDataFile(fileName, value);
     const { readAlmanacResponse } = await load();
-    expect(await readAlmanacResponse("0123456789AB", 0)).toBeNull();
+    expect(await readAlmanacResponse("5123456789AB", 0)).toBeNull();
   });
 
   it("drops invalid portal codes, galaxies and responses, and upper-cases codes", async () => {
     writeDataFile(fileName, {
-      "0123456789ab": { 0: { name: "zero" }, x: { name: "bad" }, 2: null, 3: [], 4: "text" },
+      "5123456789ab": { 0: { name: "zero" }, x: { name: "bad" }, 2: null, 3: [], 4: "text" },
       ZZZZZZZZZZZZ: { 0: { name: "bad code" } },
       "1ABC12345678": null,
       "2001010010A1": [],
       "2ABC12345678": { 1: null },
     });
     const { readAlmanacResponse, readAlmanacResponses } = await load();
-    expect(await readAlmanacResponse("0123456789AB", 0)).toEqual({ name: "zero" });
-    expect(await readAlmanacResponse("0123456789AB", 2)).toBeNull();
-    expect(await readAlmanacResponses(["0123456789ab", "ZZZZZZZZZZZZ", "2ABC12345678"])).toEqual({
-      "0123456789AB": [{ galaxy: 0, response: { name: "zero" } }],
+    expect(await readAlmanacResponse("5123456789AB", 0)).toEqual({ name: "zero" });
+    expect(await readAlmanacResponse("5123456789AB", 2)).toBeNull();
+    expect(await readAlmanacResponses(["5123456789ab", "ZZZZZZZZZZZZ", "2ABC12345678"])).toEqual({
+      "5123456789AB": [{ galaxy: 0, response: { name: "zero" } }],
       ZZZZZZZZZZZZ: [],
       "2ABC12345678": [],
     });
@@ -219,11 +219,11 @@ describe("reading (local filesystem)", () => {
 
   it("lists cached galaxies sorted and ignores galaxies above 255", async () => {
     writeDataFile(fileName, {
-      "0123456789AB": { 12: { n: 12 }, 3: { n: 3 }, 256: { n: 256 }, 255: { n: 255 } },
+      "5123456789AB": { 12: { n: 12 }, 3: { n: 3 }, 256: { n: 256 }, 255: { n: 255 } },
     });
     const { readAlmanacResponses } = await load();
-    expect(await readAlmanacResponses(["0123456789AB"])).toEqual({
-      "0123456789AB": [
+    expect(await readAlmanacResponses(["5123456789AB"])).toEqual({
+      "5123456789AB": [
         { galaxy: 3, response: { n: 3 } },
         { galaxy: 12, response: { n: 12 } },
         { galaxy: 255, response: { n: 255 } },
@@ -232,44 +232,44 @@ describe("reading (local filesystem)", () => {
   });
 
   it("returns a lookup function over a single read", async () => {
-    writeDataFile(fileName, { "0123456789AB": { 1: { ok: true } } });
+    writeDataFile(fileName, { "5123456789AB": { 1: { ok: true } } });
     const { readAlmanacCache } = await load();
     const lookup = await readAlmanacCache();
-    expect(lookup("0123456789ab", 1)).toEqual({ ok: true });
-    expect(lookup("0123456789ab", 2)).toBeNull();
+    expect(lookup("5123456789ab", 1)).toEqual({ ok: true });
+    expect(lookup("5123456789ab", 2)).toBeNull();
     expect(lookup("1ABC12345678", 1)).toBeNull();
   });
 });
 
 describe("writing (local filesystem)", () => {
   it("adds a response under the canonical code and keeps existing entries", async () => {
-    writeDataFile(fileName, { "0123456789AB": { 0: { old: true } } });
+    writeDataFile(fileName, { "5123456789AB": { 0: { old: true } } });
     const { writeAlmanacResponse, readAlmanacResponse } = await load();
-    await writeAlmanacResponse("0123456789ab", 5, { fresh: true });
+    await writeAlmanacResponse("5123456789ab", 5, { fresh: true });
     await writeAlmanacResponse("1abc12345678", 0, { other: true });
     expect(readDataFile(fileName)).toEqual({
-      "0123456789AB": { 0: { old: true }, 5: { fresh: true } },
+      "5123456789AB": { 0: { old: true }, 5: { fresh: true } },
       "1ABC12345678": { 0: { other: true } },
     });
-    expect(await readAlmanacResponse("0123456789AB", 5)).toEqual({ fresh: true });
+    expect(await readAlmanacResponse("5123456789AB", 5)).toEqual({ fresh: true });
   });
 
   it("overwrites an existing response for the same galaxy", async () => {
     const { writeAlmanacResponse, readAlmanacResponse } = await load();
-    await writeAlmanacResponse("0123456789AB", 0, { v: 1 });
-    await writeAlmanacResponse("0123456789AB", 0, { v: 2 });
-    expect(await readAlmanacResponse("0123456789AB", 0)).toEqual({ v: 2 });
+    await writeAlmanacResponse("5123456789AB", 0, { v: 1 });
+    await writeAlmanacResponse("5123456789AB", 0, { v: 2 });
+    expect(await readAlmanacResponse("5123456789AB", 0)).toEqual({ v: 2 });
   });
 
   it("writes several responses in one document write", async () => {
     const { writeAlmanacResponses } = await load();
     await writeAlmanacResponses([
-      { portalCode: "0123456789ab", galaxy: 0, response: { a: 1 } },
-      { portalCode: "0123456789AB", galaxy: 1, response: { b: 2 } },
+      { portalCode: "5123456789ab", galaxy: 0, response: { a: 1 } },
+      { portalCode: "5123456789AB", galaxy: 1, response: { b: 2 } },
       { portalCode: "1abc12345678", galaxy: 2, response: { c: 3 } },
     ]);
     expect(readDataFile(fileName)).toEqual({
-      "0123456789AB": { 0: { a: 1 }, 1: { b: 2 } },
+      "5123456789AB": { 0: { a: 1 }, 1: { b: 2 } },
       "1ABC12345678": { 2: { c: 3 } },
     });
   });
@@ -314,6 +314,30 @@ describe("writing (local filesystem)", () => {
   });
 });
 
+describe("planet zero", () => {
+  const zero = "0123456789AB";
+  const one = "1123456789AB";
+
+  it("writes and reads a 0 portal as planet one", async () => {
+    const { writeAlmanacResponse, readAlmanacResponse, readAlmanacResponses } = await load();
+    await writeAlmanacResponse(zero, 0, { v: 1 });
+    expect(readDataFile(fileName)).toEqual({ [one]: { 0: { v: 1 } } });
+    expect(await readAlmanacResponse(zero, 0)).toEqual({ v: 1 });
+    expect(await readAlmanacResponses([zero])).toEqual({ [zero]: [{ galaxy: 0, response: { v: 1 } }] });
+  });
+
+  it("prefers planet one over an old 0 entry, which still fills the other galaxies", async () => {
+    writeDataFile(fileName, { [zero]: { 0: { old: true }, 1: { old: true } }, [one]: { 0: { one: true } } });
+    const { readAlmanacCache, readAlmanacResponses } = await load();
+    const cache = await readAlmanacCache();
+    expect(cache(zero, 0)).toEqual({ one: true });
+    expect(cache(zero, 1)).toEqual({ old: true });
+    expect(cache(one, 1)).toBeNull();
+    await readAlmanacResponses([zero]);
+    expect(readDataFile(fileName)).not.toHaveProperty(`${one}.1`);
+  });
+});
+
 describe("Blob backend", () => {
   beforeEach(() => {
     useBlobBackend();
@@ -321,29 +345,29 @@ describe("Blob backend", () => {
 
   it("reads nothing from a missing or 304 blob", async () => {
     const { readAlmanacResponse } = await load();
-    expect(await readAlmanacResponse("0123456789AB", 0)).toBeNull();
+    expect(await readAlmanacResponse("5123456789AB", 0)).toBeNull();
     expect(blobMock.get).toHaveBeenCalledWith(blobPath, blobReadOptions());
-    setBlobJson(blobPath, { "0123456789AB": { 0: { ok: true } } });
+    setBlobJson(blobPath, { "5123456789AB": { 0: { ok: true } } });
     blobMock.get.mockResolvedValueOnce({ statusCode: 304, stream: null });
-    expect(await readAlmanacResponse("0123456789AB", 0)).toBeNull();
-    expect(await readAlmanacResponse("0123456789AB", 0)).toEqual({ ok: true });
+    expect(await readAlmanacResponse("5123456789AB", 0)).toBeNull();
+    expect(await readAlmanacResponse("5123456789AB", 0)).toEqual({ ok: true });
   });
 
   it("keeps saving after a failed write", async () => {
     const { writeAlmanacResponse, readAlmanacResponse } = await load();
     blobMock.put.mockRejectedValueOnce(new Error("Blob unavailable"));
-    await expect(writeAlmanacResponse("0123456789AB", 0, { v: 1 })).rejects.toThrow("Blob unavailable");
-    await writeAlmanacResponse("0123456789AB", 1, { v: 2 });
-    expect(await readAlmanacResponse("0123456789AB", 0)).toBeNull();
-    expect(await readAlmanacResponse("0123456789AB", 1)).toEqual({ v: 2 });
+    await expect(writeAlmanacResponse("5123456789AB", 0, { v: 1 })).rejects.toThrow("Blob unavailable");
+    await writeAlmanacResponse("5123456789AB", 1, { v: 2 });
+    expect(await readAlmanacResponse("5123456789AB", 0)).toBeNull();
+    expect(await readAlmanacResponse("5123456789AB", 1)).toEqual({ v: 2 });
   });
 
   it("writes private JSON with overwrite enabled", async () => {
     const { writeAlmanacResponse, writeAlmanacResponses } = await load();
-    await writeAlmanacResponse("0123456789ab", 0, { ok: true });
+    await writeAlmanacResponse("5123456789ab", 0, { ok: true });
     expect(blobMock.put).toHaveBeenCalledWith(blobPath, expect.any(String), blobWriteOptions());
-    await writeAlmanacResponses([{ portalCode: "0123456789AB", galaxy: 1, response: { ok: 1 } }]);
-    expect(readBlobJson(blobPath)).toEqual({ "0123456789AB": { 0: { ok: true }, 1: { ok: 1 } } });
+    await writeAlmanacResponses([{ portalCode: "5123456789AB", galaxy: 1, response: { ok: 1 } }]);
+    expect(readBlobJson(blobPath)).toEqual({ "5123456789AB": { 0: { ok: true }, 1: { ok: 1 } } });
     expect(dataFileExists(fileName)).toBe(false);
   });
 });

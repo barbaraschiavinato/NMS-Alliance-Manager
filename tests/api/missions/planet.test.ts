@@ -83,14 +83,16 @@ describe("GET /api/missions/planet", () => {
   });
 
   it("fetches a missing planet and caches it", async () => {
+    // PORTAL starts with 0, so the Almanac answers for planet one.
+    const planet = { portal: `1${PORTAL.slice(1)}`, name: "Eden" };
     fetchMock.mockResolvedValue(Response.json(planet));
     signInAs(user);
     const res = await lookup(`address=${PORTAL}&galaxy=3`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ planet });
-    expect(String(fetchMock.mock.calls[0][0])).toBe(`https://nmsalmanac.com/api/planets/${PORTAL}?galaxy=4`);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`https://nmsalmanac.com/api/planets/${planet.portal}?galaxy=4`);
     const cache = JSON.parse(readFileSync(path.join(process.cwd(), "data", "almanac.json"), "utf8"));
-    expect(cache).toEqual({ [PORTAL]: { 3: planet } });
+    expect(cache).toEqual({ [planet.portal]: { 3: planet } });
   });
 
   it("returns 404 when the Almanac has no planet", async () => {

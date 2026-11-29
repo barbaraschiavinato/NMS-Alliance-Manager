@@ -16,6 +16,8 @@ describe("almanac-config", () => {
 
   it("builds planet and system request URLs with an uppercase address and the Almanac galaxy number", () => {
     expect(almanacPlanetUrl("10a2b3c4d5e6", 1)).toBe("https://nmsalmanac.com/api/planets/10A2B3C4D5E6?galaxy=1");
+    // A planet is never requested with a 0 portal.
+    expect(almanacPlanetUrl("00a2b3c4d5e6", 1)).toBe("https://nmsalmanac.com/api/planets/10A2B3C4D5E6?galaxy=1");
     expect(almanacSystemUrl("0a2b3c4d5e6f", 256)).toBe("https://nmsalmanac.com/api/systems/0A2B3C4D5E6F?galaxy=256");
   });
 
