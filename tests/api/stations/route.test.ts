@@ -864,3 +864,17 @@ describe("GET /api/stations first page", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("GET /api/stations planet without lines", () => {
+  it("sends just the picture", async () => {
+    writeDataFile("almanac.json", {
+      "1123456789AB": { 0: { portal: "1123456789AB", pictures: { disc: "/planets/disc.jpg" } } },
+    });
+    signInAs(cast.user);
+
+    const response = await (await routes()).GET(new Request(`http://localhost${url}?cacheOnly=1`));
+    const { stations } = (await response.json()) as { stations: StationView[] };
+
+    expect(stations[0].planet).toEqual({ pictures: { disc: "/planets/disc.jpg" } });
+  });
+});

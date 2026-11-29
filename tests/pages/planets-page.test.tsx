@@ -645,3 +645,26 @@ describe("PlanetsPage receiving all planets later", () => {
     expect(await screen.findByText(t("errors.request_failed"))).toBeInTheDocument();
   });
 });
+
+describe("PlanetsPage waiting for all planets", () => {
+  const props = {
+    alliance: defaultAlliance,
+    currentMember: member,
+    almanacLookupFailed: false,
+    missionCount: 0,
+    stationCount: 0,
+  };
+
+  it("does not report an empty list while planets are still coming, and ignores them after leaving", async () => {
+    mockFetch();
+    let finish: (value: null) => void = () => {};
+    const allDestinations = new Promise<null>((resolve) => (finish = resolve));
+    const { unmount } = renderPage(<PlanetsPage {...props} planets={[]} allDestinations={allDestinations} />);
+
+    expect(screen.queryByText(t("planet.no_mission_planets"))).toBeNull();
+    unmount();
+    await act(async () => finish(null));
+
+    expect(screen.queryByText(t("errors.request_failed"))).toBeNull();
+  });
+});

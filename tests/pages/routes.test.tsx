@@ -1828,3 +1828,40 @@ describe("events routes", () => {
     await expect(EventDetailRoute({ params: Promise.resolve({ id: "missing" }) })).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });
+
+describe("planets route with many stations", () => {
+  // More than a page of systems: station 0 is the oldest one.
+  const many: OwnedStationPortal[] = Array.from({ length: 25 }, (_, index) => ({
+    portal: `1${(index + 1).toString(16).padStart(3, "0")}567890AB`.toUpperCase(),
+    galaxy: 0,
+    ownerId: id.user,
+    createdAt: new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
+  }));
+
+  beforeEach(() => {
+    signIn(moderator);
+    vi.mocked(readAllStationPortals).mockResolvedValue(many);
+    vi.mocked(lookupAlmanacPlanets).mockClear();
+  });
+
+  it("renders the newest systems from the cache and promises all of them", async () => {
+    const element = await PlanetsRoute();
+
+    const { allDestinations } = props(element) as { allDestinations: Promise<unknown> };
+    await expect(allDestinations).resolves.toEqual({ planets: [], almanacLookupFailed: false });
+    const [first, all] = vi.mocked(lookupAlmanacPlanets).mock.calls;
+    expect(first[1]).toEqual({ cacheOnly: true });
+    expect(first[0].length).toBeLessThan(all[0].length);
+    expect(first[0].map((planet) => planet.portal.slice(1))).not.toContain(many[0].portal.slice(1));
+  });
+
+  it("promises null when all of them cannot be loaded", async () => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(lookupAlmanacPlanets).mockResolvedValueOnce(new Map()).mockRejectedValueOnce(new Error("offline"));
+
+    const element = await PlanetsRoute();
+
+    await expect((props(element) as { allDestinations: Promise<unknown> }).allDestinations).resolves.toBeNull();
+    expect(logError).toHaveBeenCalledWith("Unable to load all planets", expect.any(Error));
+  });
+});
