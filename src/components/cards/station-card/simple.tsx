@@ -87,59 +87,37 @@ export function StationCardSimple({
     />
   );
   const titleClassName = `station-card-title${planetImageUrl ? " station-card-title-with-image" : ""}`;
+  const titleContent = (
+    <>
+      {newRibbon}
+      {createMissionRibbon}
+      {planetImageUrl && (
+        <Image alt="" className="station-card-planet-image" height={112} src={planetImageUrl} unoptimized width={112} />
+      )}
+      <span className="station-card-title-copy">
+        <GalaxyLabel galaxy={station.galaxy} />
+        <strong>{stationDisplayName}</strong>
+        <code>{station.portal}</code>
+        <StationSystemCoreInfo
+          key={`${station.portal}:${station.galaxy}`}
+          galaxy={station.galaxy}
+          portal={station.portal}
+        />
+        <SystemFeatureBadge galaxy={station.galaxy} portal={station.portal} />
+      </span>
+    </>
+  );
   return (
     <li
       className={`${isAllianceHub || isNewStation ? "station-is-new " : ""}${canCreateMission ? "station-can-create-mission" : ""}`}
     >
-      {newRibbon}
-      {createMissionRibbon}
       {showDetailLink ? (
         <Link className={titleClassName} href={stationDetailHref(station)}>
-          {planetImageUrl && (
-            <Image
-              alt=""
-              className="station-card-planet-image"
-              height={112}
-              src={planetImageUrl}
-              unoptimized
-              width={112}
-            />
-          )}
-          <span className="station-card-title-copy">
-            <GalaxyLabel galaxy={station.galaxy} />
-            <strong>{stationDisplayName}</strong>
-            <code>{station.portal}</code>
-            <StationSystemCoreInfo
-              key={`${station.portal}:${station.galaxy}`}
-              galaxy={station.galaxy}
-              portal={station.portal}
-            />
-            <SystemFeatureBadge galaxy={station.galaxy} portal={station.portal} />
-          </span>
+          {titleContent}
         </Link>
       ) : (
         <button className={titleClassName} onClick={() => onOpenStation(station)} type="button">
-          {planetImageUrl && (
-            <Image
-              alt=""
-              className="station-card-planet-image"
-              height={112}
-              src={planetImageUrl}
-              unoptimized
-              width={112}
-            />
-          )}
-          <span className="station-card-title-copy">
-            <GalaxyLabel galaxy={station.galaxy} />
-            <strong>{stationDisplayName}</strong>
-            <code>{station.portal}</code>
-            <StationSystemCoreInfo
-              key={`${station.portal}:${station.galaxy}`}
-              galaxy={station.galaxy}
-              portal={station.portal}
-            />
-            <SystemFeatureBadge galaxy={station.galaxy} portal={station.portal} />
-          </span>
+          {titleContent}
         </button>
       )}
       <div className="station-card-owner">{stationOwner}</div>
