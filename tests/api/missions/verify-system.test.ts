@@ -12,11 +12,14 @@ vi.mock("@/auth", async () => (await import("../../helpers/auth")).authMock);
 
 const { GET } = await import("@/app/api/missions/verify-system/route");
 
+// PORTAL starts with 0, so the Almanac is asked (and the cache written) for planet one.
+const PLANET_ONE = `1${PORTAL.slice(1)}`;
+
 const user = makeMember({ specialty: "explorer" });
 const moderator = makeMember({ role: "moderator" });
 const simpleAdmin = makeMember({ role: "admin", simpleView: true });
 const almanacPlanet = {
-  portal: PORTAL,
+  portal: PLANET_ONE,
   lines: {
     headline: { word: " Lush " },
     band: {
@@ -54,7 +57,7 @@ describe("GET /api/missions/verify-system", () => {
           ? structuredSystem
           : url.includes("/words.")
             ? almanacWords
-            : { ...structuredPlanet, portal: PORTAL },
+            : { ...structuredPlanet, portal: PLANET_ONE },
       );
     });
     signInAs(user);
@@ -67,7 +70,7 @@ describe("GET /api/missions/verify-system", () => {
       planetName: "Test World",
       cached: false,
     });
-    expect(readCache()[PORTAL]["0"]).toHaveProperty("lines");
+    expect(readCache()[PLANET_ONE]["0"]).toHaveProperty("lines");
   });
 
   it("requires a session", async () => {
@@ -130,8 +133,8 @@ describe("GET /api/missions/verify-system", () => {
       planetName: "Lush",
       cached: false,
     });
-    expect(String(fetchMock.mock.calls[0][0])).toBe(`https://nmsalmanac.com/api/planets/${PORTAL}?galaxy=8`);
-    expect(readCache()).toEqual({ [PORTAL]: { 7: almanacPlanet } });
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`https://nmsalmanac.com/api/planets/${PLANET_ONE}?galaxy=8`);
+    expect(readCache()).toEqual({ [PLANET_ONE]: { 7: almanacPlanet } });
   });
 
   it("verifies a non-zero-leading portal without using a planet-one fallback", async () => {
@@ -148,10 +151,8 @@ describe("GET /api/missions/verify-system", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("verifies a zero-leading portal against planet one and caches it for the entered address", async () => {
-    const planetOnePortal = `1${PORTAL.slice(1)}`;
-    const planetOne = { ...almanacPlanet, portal: planetOnePortal };
-    fetchMock.mockResolvedValue(Response.json(planetOne));
+  it("verifies a zero-leading portal as planet one, without a copy for the entered address", async () => {
+    fetchMock.mockResolvedValue(Response.json(almanacPlanet));
     signInAs(user);
 
     const res = await verify(`address=${PORTAL}&galaxy=0`);
@@ -164,8 +165,9 @@ describe("GET /api/missions/verify-system", () => {
       planetName: "Lush",
       cached: false,
     });
-    expect(String(fetchMock.mock.calls[0][0])).toBe(`https://nmsalmanac.com/api/planets/${PORTAL}?galaxy=1`);
-    expect(readCache()).toEqual({ [planetOnePortal]: { 0: planetOne }, [PORTAL]: { 0: planetOne } });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`https://nmsalmanac.com/api/planets/${PLANET_ONE}?galaxy=1`);
+    expect(readCache()).toEqual({ [PLANET_ONE]: { 0: almanacPlanet } });
   });
 
   it("uses a cached planet-one response when verifying a zero-leading portal", async () => {
@@ -179,7 +181,7 @@ describe("GET /api/missions/verify-system", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ found: true, cached: true, planetType: "Lush" });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(readCache()[PORTAL]["0"]).toMatchObject({ portal: planetOnePortal });
+    expect(readCache()).not.toHaveProperty(PORTAL);
   });
 
   describe("lookup modes", () => {
@@ -207,7 +209,7 @@ describe("GET /api/missions/verify-system", () => {
 
       expect(await res.json()).toMatchObject({ found: true, cached: true, planetName: "Lush" });
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(readCache()[PORTAL]["0"]).toEqual(almanacPlanet);
+      expect(readCache()).not.toHaveProperty(PORTAL);
     });
 
     it("answers farm insertions from the cache when the planet is already stored", async () => {
@@ -244,27 +246,20 @@ describe("GET /api/missions/verify-system", () => {
     });
   });
 
-  it("tries planet one when the entered zero-leading portal is not in the Almanac", async () => {
-    const planetOnePortal = `1${PORTAL.slice(1)}`;
-    fetchMock
-      .mockResolvedValueOnce(new Response("", { status: 404 }))
-      .mockResolvedValueOnce(Response.json({ ...almanacPlanet, portal: planetOnePortal }));
+  it("does not ask for the 0 address when planet one is not in the Almanac", async () => {
+    fetchMock.mockResolvedValue(new Response("", { status: 404 }));
     signInAs(user);
 
     const res = await verify(`address=${PORTAL}&galaxy=0`);
 
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ found: true, cached: false, planetType: "Lush" });
-    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
-      `https://nmsalmanac.com/api/planets/${PORTAL}?galaxy=1`,
-      `https://nmsalmanac.com/api/planets/${planetOnePortal}?galaxy=1`,
-    ]);
+    expect(await res.json()).toEqual({ found: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to the band type and null labels", async () => {
     fetchMock.mockResolvedValue(
       Response.json({
-        portal: PORTAL.toLowerCase(),
+        portal: PLANET_ONE.toLowerCase(),
         lines: { headline: { word: " " }, band: { type: { word: "Barren" } } },
       }),
     );
@@ -279,7 +274,7 @@ describe("GET /api/missions/verify-system", () => {
   });
 
   it("returns null labels when the response has no lines", async () => {
-    fetchMock.mockResolvedValue(Response.json({ portal: PORTAL }));
+    fetchMock.mockResolvedValue(Response.json({ portal: PLANET_ONE }));
     signInAs(user);
     expect(await (await verify(`address=${PORTAL}&galaxy=0`)).json()).toEqual({
       found: true,

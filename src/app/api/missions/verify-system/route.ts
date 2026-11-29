@@ -7,6 +7,7 @@ import { almanacRetryAfterSeconds, noteAlmanacRateLimit } from "@/lib/almanac/al
 import { withRequestMemo } from "@/lib/storage/request-memo";
 import { almanacPlanetUrl } from "@/lib/almanac/almanac-config";
 import { apiError, badRequest, unauthorized } from "@/lib/utils/api-responses";
+import { planetOnePortal } from "@/lib/planets/planet-addresses";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,7 +33,8 @@ export const GET = withRequestMemo(async function GET(request: Request) {
     return badRequest("errors.invalid_portal_address_or_galaxy");
   }
 
-  const planetOneAddress = address.startsWith("0") ? `1${address.slice(1)}` : null;
+  // The planet to ask the Almanac for: a 0 portal is planet 1 (the cache already resolves it).
+  const lookupAddress = planetOnePortal(address);
 
   try {
     const lookupMode = params.get("lookup");
@@ -55,25 +57,6 @@ export const GET = withRequestMemo(async function GET(request: Request) {
       );
     }
 
-    const cachedPlanetOne = planetOneAddress
-      ? getCached
-        ? getCached(planetOneAddress, galaxy)
-        : await readAlmanacResponse(planetOneAddress, galaxy)
-      : null;
-    if (cachedPlanetOne) {
-      await writeAlmanacResponse(address, galaxy, cachedPlanetOne, Boolean(getCached));
-      return NextResponse.json(
-        {
-          found: true,
-          systemLabel: almanacSystemLabel(cachedPlanetOne),
-          planetType: almanacPlanetType(cachedPlanetOne),
-          planetName: almanacPlanetName(cachedPlanetOne),
-          cached: true,
-        },
-        { headers: { "Cache-Control": "no-store" } },
-      );
-    }
-
     if (cacheOnly)
       return NextResponse.json({ found: false, cacheOnly: true }, { headers: { "Cache-Control": "no-store" } });
 
@@ -84,52 +67,46 @@ export const GET = withRequestMemo(async function GET(request: Request) {
       );
     }
 
-    for (const lookupAddress of planetOneAddress ? [address, planetOneAddress] : [address]) {
-      const response = await fetch(almanacPlanetUrl(lookupAddress, galaxy + 1), {
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(6000),
-        cache: "no-store",
-      });
-      if (response.status === 404) continue;
-      if (response.status === 429) {
-        noteAlmanacRateLimit(response);
-        const headers = new Headers({ "Cache-Control": "no-store" });
-        const retryAfter = response.headers.get("Retry-After");
-        if (retryAfter) headers.set("Retry-After", retryAfter);
-        return NextResponse.json({ error: "planet.nms_almanac_is_unavailable" }, { status: 429, headers });
-      }
-      if (!response.ok) {
-        const headers = new Headers({ "Cache-Control": "no-store" });
-        const retryAfter = response.headers.get("Retry-After");
-        if (retryAfter) headers.set("Retry-After", retryAfter);
-        return NextResponse.json({ error: "planet.nms_almanac_is_unavailable" }, { status: 502, headers });
-      }
-
-      const result: unknown = await response.json();
-      if (!isRecord(result) || typeof result.portal !== "string")
-        throw new Error("NMS Almanac returned an unexpected response");
-      const responsePortal = result.portal.toUpperCase();
-      if (responsePortal !== lookupAddress && !(lookupAddress === address && responsePortal === planetOneAddress))
-        throw new Error("NMS Almanac returned an unexpected response");
-
-      const normalized = await normalizeAlmanacPlanet(result);
-      if (responsePortal !== address) await writeAlmanacResponse(responsePortal, galaxy, normalized);
-      if (lookupAddress !== address) await writeAlmanacResponse(lookupAddress, galaxy, normalized);
-      await writeAlmanacResponse(address, galaxy, normalized);
-
-      return NextResponse.json(
-        {
-          found: true,
-          systemLabel: almanacSystemLabel(normalized),
-          planetType: almanacPlanetType(normalized),
-          planetName: almanacPlanetName(normalized),
-          cached: false,
-        },
-        { headers: { "Cache-Control": "no-store" } },
-      );
+    const response = await fetch(almanacPlanetUrl(lookupAddress, galaxy + 1), {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(6000),
+      cache: "no-store",
+    });
+    if (response.status === 404)
+      return NextResponse.json({ found: false }, { headers: { "Cache-Control": "no-store" } });
+    if (response.status === 429) {
+      noteAlmanacRateLimit(response);
+      const headers = new Headers({ "Cache-Control": "no-store" });
+      const retryAfter = response.headers.get("Retry-After");
+      if (retryAfter) headers.set("Retry-After", retryAfter);
+      return NextResponse.json({ error: "planet.nms_almanac_is_unavailable" }, { status: 429, headers });
+    }
+    if (!response.ok) {
+      const headers = new Headers({ "Cache-Control": "no-store" });
+      const retryAfter = response.headers.get("Retry-After");
+      if (retryAfter) headers.set("Retry-After", retryAfter);
+      return NextResponse.json({ error: "planet.nms_almanac_is_unavailable" }, { status: 502, headers });
     }
 
-    return NextResponse.json({ found: false }, { headers: { "Cache-Control": "no-store" } });
+    const result: unknown = await response.json();
+    if (!isRecord(result) || typeof result.portal !== "string")
+      throw new Error("NMS Almanac returned an unexpected response");
+    const responsePortal = result.portal.toUpperCase();
+    if (responsePortal !== lookupAddress) throw new Error("NMS Almanac returned an unexpected response");
+
+    const normalized = await normalizeAlmanacPlanet(result);
+    await writeAlmanacResponse(lookupAddress, galaxy, normalized);
+
+    return NextResponse.json(
+      {
+        found: true,
+        systemLabel: almanacSystemLabel(normalized),
+        planetType: almanacPlanetType(normalized),
+        planetName: almanacPlanetName(normalized),
+        cached: false,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     console.error("Unable to verify portal address in NMS Almanac", error);
     return apiError("planet.nms_almanac_is_unavailable", 502);

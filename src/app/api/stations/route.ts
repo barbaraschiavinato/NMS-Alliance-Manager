@@ -1,13 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCurrentMember, hasRole } from "@/lib/auth/authorization";
 import { readAccessData, type AllianceMember } from "@/lib/members/access-store";
-import { lookupAlmanacPlanet, lookupAlmanacPlanets, type AlmanacLookupResult } from "@/lib/almanac/almanac-lookup";
-import {
-  readAlmanacResponse,
-  readAlmanacResponses,
-  writeAlmanacResponse,
-  writeAlmanacResponses,
-} from "@/lib/almanac/almanac-store";
+import { lookupAlmanacPlanet, lookupAlmanacPlanets } from "@/lib/almanac/almanac-lookup";
+import { readAlmanacResponse, readAlmanacResponses } from "@/lib/almanac/almanac-store";
 import { coveredSpecialties, decodePortalAddress, isDifferentPlanetInSameSystem } from "@/lib/missions/missions";
 import { availableMissionSpecialties } from "@/lib/missions/station-mission-availability";
 import { isEmailAddress } from "@/lib/members/member-types";
@@ -21,6 +16,7 @@ import {
 import { readMissions, writeMissions } from "@/lib/missions/store";
 import { isSameSystem, type SystemIdentity } from "@/lib/navigation/detail-links";
 import { stationsApiSystem } from "@/lib/stations/stations-api";
+import { planetOnePortal } from "@/lib/planets/planet-addresses";
 import { withRequestMemo } from "@/lib/storage/request-memo";
 import { apiError, badRequest, conflict, forbidden, notFound } from "@/lib/utils/api-responses";
 
@@ -340,34 +336,17 @@ async function readStations(
       return station.portal.startsWith("0") && (!cached || !hasStationPlanetData(cached));
     });
     if (missing.length > 0) {
-      const fallbacks = await lookupAlmanacPlanets(
-        missing.map(({ portal, galaxy }) => ({ portal: `1${portal.slice(1)}`, galaxy })),
+      // A 0 portal is planet 1: a single lookup, which archives what it finds.
+      const results = await lookupAlmanacPlanets(
+        missing.map(({ portal, galaxy }) => ({ portal: planetOnePortal(portal), galaxy })),
       );
-      const unresolved = missing.filter(({ portal, galaxy }) => {
-        const fallback = fallbacks.get(`1${portal.slice(1)}:${galaxy}`)?.planet;
-        return (
-          (!fallback || !hasStationPlanetData(fallback)) &&
-          !almanacByPortal[portal]?.some((entry) => entry.galaxy === galaxy)
-        );
-      });
-      const originals =
-        unresolved.length > 0 ? await lookupAlmanacPlanets(unresolved) : new Map<string, AlmanacLookupResult>();
-      const aliases: { portalCode: string; galaxy: number; response: Record<string, unknown> }[] = [];
       for (const { portal, galaxy } of missing) {
-        const fallback = fallbacks.get(`1${portal.slice(1)}:${galaxy}`)?.planet;
-        const planet =
-          fallback && hasStationPlanetData(fallback) ? fallback : originals.get(`${portal}:${galaxy}`)?.planet;
+        const planet = results.get(`${planetOnePortal(portal)}:${galaxy}`)?.planet;
         if (!planet) continue;
         almanacByPortal[portal] = [
           ...(almanacByPortal[portal] ?? []).filter((entry) => entry.galaxy !== galaxy),
           { galaxy, response: planet },
         ];
-        aliases.push({ portalCode: portal, galaxy, response: planet });
-      }
-      try {
-        await writeAlmanacResponses(aliases);
-      } catch (error) {
-        console.error("Unable to cache station Almanac fallbacks", error);
       }
     }
   }
@@ -424,21 +403,7 @@ async function cacheStationPlanet(portal: string, galaxy: number) {
   try {
     const cached = await readAlmanacResponse(portal, galaxy);
     if (cached && (!portal.startsWith("0") || hasStationPlanetData(cached))) return;
-    if (portal.startsWith("0")) {
-      try {
-        const planetOnePortal = `1${portal.slice(1)}`;
-        const fallback = await lookupAlmanacPlanet(planetOnePortal, galaxy);
-        if (fallback && hasStationPlanetData(fallback)) {
-          await writeAlmanacResponse(portal, galaxy, fallback);
-          return;
-        }
-      } catch (error) {
-        console.error("Unable to load planet-one Almanac fallback", { portal, galaxy }, error);
-      }
-    }
-    if (cached) return;
-    const result = await lookupAlmanacPlanet(portal, galaxy);
-    if (result) await writeAlmanacResponse(portal, galaxy, result);
+    await lookupAlmanacPlanet(planetOnePortal(portal), galaxy);
   } catch (error) {
     console.error("Unable to cache station planet from NMS Almanac", error);
   }

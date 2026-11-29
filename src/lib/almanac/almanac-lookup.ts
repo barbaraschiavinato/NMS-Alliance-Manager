@@ -7,6 +7,7 @@ import {
 import { normalizeAlmanacPlanet } from "@/lib/almanac/almanac-normalize";
 import { almanacRetryAfterSeconds, noteAlmanacRateLimit } from "@/lib/almanac/almanac-rate-limit";
 import { almanacPlanetUrl } from "@/lib/almanac/almanac-config";
+import { planetOnePortal } from "@/lib/planets/planet-addresses";
 
 async function fetchAlmanacPlanet(address: string, galaxy: number): Promise<Record<string, unknown> | null> {
   if (almanacRetryAfterSeconds() > 0) throw new Error("planet.almanac_lookup_failed");
@@ -32,8 +33,7 @@ async function fetchAlmanacPlanet(address: string, galaxy: number): Promise<Reco
     Array.isArray(planet) ||
     !("portal" in planet) ||
     typeof planet.portal !== "string" ||
-    (planet.portal.toUpperCase() !== address &&
-      !(address.startsWith("0") && planet.portal.toUpperCase() === `1${address.slice(1)}`))
+    planet.portal.toUpperCase() !== address
   ) {
     console.error("NMS Almanac returned invalid planet data", { address, galaxy });
     throw new Error("planet.almanac_lookup_failed");
@@ -42,17 +42,10 @@ async function fetchAlmanacPlanet(address: string, galaxy: number): Promise<Reco
 }
 
 export async function lookupAlmanacPlanet(portal: string, galaxy: number): Promise<Record<string, unknown> | null> {
-  const address = portal.toUpperCase();
-  const cachedPlanet = await readAlmanacResponse(address, galaxy);
+  const cachedPlanet = await readAlmanacResponse(portal, galaxy);
   if (cachedPlanet) return cachedPlanet;
-  if (address.startsWith("0")) {
-    const cachedPlanetOne = await readAlmanacResponse(`1${address.slice(1)}`, galaxy);
-    if (cachedPlanetOne) {
-      await writeAlmanacResponse(address, galaxy, cachedPlanetOne);
-      return cachedPlanetOne;
-    }
-  }
 
+  const address = planetOnePortal(portal);
   const result = await fetchAlmanacPlanet(address, galaxy);
   if (result) await writeAlmanacResponse(address, galaxy, result);
   return result;
@@ -75,7 +68,8 @@ export async function lookupAlmanacPlanets(
     );
   }
   const results = new Map<string, AlmanacLookupResult>();
-  const missing: { address: string; galaxy: number; key: string }[] = [];
+  // Keyed by the planet to download: a 0 portal and its planet 1 share one request.
+  const missing = new Map<string, { address: string; galaxy: number; keys: string[] }>();
   for (const { portal, galaxy } of targets) {
     const address = portal.toUpperCase();
     const key = `${address}:${galaxy}`;
@@ -84,26 +78,32 @@ export async function lookupAlmanacPlanets(
       results.set(key, { planet: cached, failed: false });
       continue;
     }
-    if (cached && !(cached.kind === "planet" && cached.lines === undefined))
+    if (cached && !(cached.kind === "planet" && cached.lines === undefined)) {
       results.set(key, { planet: cached, failed: false });
-    else if (!results.has(key) && !missing.some((item) => item.key === key)) missing.push({ address, galaxy, key });
+      continue;
+    }
+    const target = planetOnePortal(address);
+    const pending = missing.get(`${target}:${galaxy}`) ?? { address: target, galaxy, keys: [] };
+    pending.keys.push(key);
+    missing.set(`${target}:${galaxy}`, pending);
   }
 
   if (cacheOnly) return results;
   const fetched: { portalCode: string; galaxy: number; response: Record<string, unknown> }[] = [];
-  for (let index = 0; index < missing.length; index += 6) {
+  const downloads = [...missing.values()];
+  for (let index = 0; index < downloads.length; index += 6) {
     await Promise.all(
-      missing.slice(index, index + 6).map(async ({ address, galaxy, key }) => {
+      downloads.slice(index, index + 6).map(async ({ address, galaxy, keys }) => {
         try {
           const cached = getCached(address, galaxy);
           const planet = cached ? await normalizeAlmanacPlanet(cached) : await fetchAlmanacPlanet(address, galaxy);
-          results.set(key, { planet, failed: false });
+          for (const key of keys) results.set(key, { planet, failed: false });
           if (planet) fetched.push({ portalCode: address, galaxy, response: planet });
         } catch (error) {
           // While rate limited, the single warning from noteAlmanacRateLimit is enough.
           if (almanacRetryAfterSeconds() === 0)
             console.error("Unable to load NMS Almanac planet", { address, galaxy }, error);
-          results.set(key, { planet: null, failed: true });
+          for (const key of keys) results.set(key, { planet: null, failed: true });
         }
       }),
     );

@@ -57,54 +57,82 @@ describe("lookupAlmanacPlanet", () => {
   });
 
   it("returns cached responses without calling the API", async () => {
-    writeDataFile("almanac.json", { "0123456789AB": { "3": { portal: "0123456789AB", cached: true } } });
+    writeDataFile("almanac.json", { "5123456789AB": { "3": { portal: "5123456789AB", cached: true } } });
     const fetchMock = stubAlmanac();
-    await expect(lookupAlmanacPlanet("0123456789ab", 3)).resolves.toEqual({ portal: "0123456789AB", cached: true });
+    await expect(lookupAlmanacPlanet("5123456789ab", 3)).resolves.toEqual({ portal: "5123456789AB", cached: true });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("fetches with a 1-based galaxy, caches the result and reuses it", async () => {
     const fetchMock = stubAlmanac();
-    const planet = await lookupAlmanacPlanet("0123456789ab", 0);
-    expect(planet).toEqual({ portal: "0123456789AB", galaxy: "1" });
+    const planet = await lookupAlmanacPlanet("5123456789ab", 0);
+    expect(planet).toEqual({ portal: "5123456789AB", galaxy: "1" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://nmsalmanac.com/api/planets/0123456789AB?galaxy=1");
+    expect(url).toBe("https://nmsalmanac.com/api/planets/5123456789AB?galaxy=1");
     expect(init.headers).toEqual({ Accept: "application/json" });
     expect(init.cache).toBe("no-store");
     expect(init.signal).toBeInstanceOf(AbortSignal);
-    expect(readCache()).toEqual({ "0123456789AB": { "0": planet } });
+    expect(readCache()).toEqual({ "5123456789AB": { "0": planet } });
 
-    await lookupAlmanacPlanet("0123456789AB", 0);
+    await lookupAlmanacPlanet("5123456789AB", 0);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("accepts a lower-case portal in the response", async () => {
-    stubAlmanac({ "0123456789AB": () => jsonResponse({ portal: "0123456789ab" }) });
-    await expect(lookupAlmanacPlanet("0123456789AB", 0)).resolves.toEqual({ portal: "0123456789ab" });
+    stubAlmanac({ "5123456789AB": () => jsonResponse({ portal: "5123456789ab" }) });
+    await expect(lookupAlmanacPlanet("5123456789AB", 0)).resolves.toEqual({ portal: "5123456789ab" });
   });
 
-  it("accepts planet-one responses for zero-leading portals", async () => {
-    const planet = { portal: "1123456789ab", pictures: { disc: "/planets/one.png" } };
-    stubAlmanac({ "0123456789AB": () => jsonResponse(planet) });
+  it("asks for planet one, once, when the portal starts with 0", async () => {
+    const fetchMock = stubAlmanac();
 
-    await expect(lookupAlmanacPlanet("0123456789AB", 0)).resolves.toEqual(planet);
-    expect(readCache()["0123456789AB"]["0"]).toEqual(planet);
+    const planet = await lookupAlmanacPlanet("0123456789AB", 0);
+
+    expect(planet).toMatchObject({ portal: "1123456789AB" });
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      "https://nmsalmanac.com/api/planets/1123456789AB?galaxy=1",
+    ]);
+    expect(Object.keys(readCache())).toEqual(["1123456789AB"]);
+    await expect(lookupAlmanacPlanet("1123456789AB", 0)).resolves.toEqual(planet);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("reuses cached planet-one data for a zero-leading portal without external requests", async () => {
-    const planet = { portal: "1123456789AB", pictures: { disc: "/planets/one.png" } };
-    writeDataFile("almanac.json", { "1123456789AB": { 0: planet } });
+  it("does not ask again for the 0 address when planet one is not found", async () => {
+    const fetchMock = stubAlmanac({ "1123456789AB": () => new Response("not found", { status: 404 }) });
+
+    await expect(lookupAlmanacPlanet("0123456789AB", 0)).resolves.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["planet one", "1123456789AB"],
+    ["an entry archived under the 0 address", "0123456789AB"],
+  ])("reuses %s for a zero-leading portal without requests or copies", async (_label, stored) => {
+    const planet = { portal: stored, pictures: { disc: "/planets/one.png" } };
+    writeDataFile("almanac.json", { [stored]: { 0: planet } });
     const fetchMock = stubAlmanac();
 
     await expect(lookupAlmanacPlanet("0123456789AB", 0)).resolves.toEqual(planet);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(readCache()["0123456789AB"]["0"]).toEqual(planet);
+    expect(Object.keys(readCache())).toEqual([stored]);
+  });
+
+  it("downloads a 0 portal and its planet one only once", async () => {
+    const fetchMock = stubAlmanac();
+
+    const results = await lookupAlmanacPlanets([
+      { portal: "0123456789AB", galaxy: 0 },
+      { portal: "1123456789AB", galaxy: 0 },
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(results.get("0123456789AB:0")).toEqual(results.get("1123456789AB:0"));
   });
 
   it("returns null on 404 without caching", async () => {
-    stubAlmanac({ "0123456789AB": () => new Response("not found", { status: 404 }) });
-    await expect(lookupAlmanacPlanet("0123456789AB", 0)).resolves.toBeNull();
+    stubAlmanac({ "5123456789AB": () => new Response("not found", { status: 404 }) });
+    await expect(lookupAlmanacPlanet("5123456789AB", 0)).resolves.toBeNull();
     expect(existsSync(cachePath())).toBe(false);
   });
 
@@ -112,9 +140,9 @@ describe("lookupAlmanacPlanet", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const fetchMock = stubAlmanac({
-        "0123456789AB": () => new Response("slow down", { status: 429, headers: { "Retry-After": "120" } }),
+        "5123456789AB": () => new Response("slow down", { status: 429, headers: { "Retry-After": "120" } }),
       });
-      await expect(lookupAlmanacPlanet("0123456789AB", 0)).rejects.toThrow("planet.almanac_lookup_failed");
+      await expect(lookupAlmanacPlanet("5123456789AB", 0)).rejects.toThrow("planet.almanac_lookup_failed");
       expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("pausing requests for 120 seconds"));
       expect(console.error).not.toHaveBeenCalled();
       fetchMock.mockClear();
@@ -141,41 +169,41 @@ describe("lookupAlmanacPlanet", () => {
     ["with an excessive Retry-After", "99999999", `pausing requests for ${7 * 24 * 60 * 60} seconds`],
   ])("falls back to a safe pause on a 429 %s", async (_label, retryAfter, message) => {
     stubAlmanac({
-      "0123456789AB": () =>
+      "5123456789AB": () =>
         new Response("", { status: 429, headers: retryAfter ? { "Retry-After": retryAfter } : undefined }),
     });
-    await expect(lookupAlmanacPlanet("0123456789AB", 0)).rejects.toThrow("planet.almanac_lookup_failed");
+    await expect(lookupAlmanacPlanet("5123456789AB", 0)).rejects.toThrow("planet.almanac_lookup_failed");
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(message));
   });
 
   it.each([500, 503])("fails on HTTP %i", async (status) => {
-    stubAlmanac({ "0123456789AB": () => new Response("error", { status }) });
-    await expect(lookupAlmanacPlanet("0123456789AB", 0)).rejects.toThrow("planet.almanac_lookup_failed");
+    stubAlmanac({ "5123456789AB": () => new Response("error", { status }) });
+    await expect(lookupAlmanacPlanet("5123456789AB", 0)).rejects.toThrow("planet.almanac_lookup_failed");
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("error"), expect.objectContaining({ status }));
     expect(existsSync(cachePath())).toBe(false);
   });
 
   it.each([
     ["null", null],
-    ["an array", [{ portal: "0123456789AB" }]],
+    ["an array", [{ portal: "5123456789AB" }]],
     ["a string", "planet"],
     ["an object without portal", { name: "x" }],
     ["a non-string portal", { portal: 123 }],
     ["another system", { portal: "1124456789AB" }],
   ])("rejects %s as planet data", async (_label, body) => {
-    stubAlmanac({ "0123456789AB": () => jsonResponse(body) });
-    await expect(lookupAlmanacPlanet("0123456789AB", 0)).rejects.toThrow("planet.almanac_lookup_failed");
+    stubAlmanac({ "5123456789AB": () => jsonResponse(body) });
+    await expect(lookupAlmanacPlanet("5123456789AB", 0)).rejects.toThrow("planet.almanac_lookup_failed");
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("invalid"), expect.anything());
   });
 
   it("propagates network failures", async () => {
-    stubAlmanac({ "0123456789AB": () => Promise.reject(new TypeError("fetch failed")) });
-    await expect(lookupAlmanacPlanet("0123456789AB", 0)).rejects.toThrow("fetch failed");
+    stubAlmanac({ "5123456789AB": () => Promise.reject(new TypeError("fetch failed")) });
+    await expect(lookupAlmanacPlanet("5123456789AB", 0)).rejects.toThrow("fetch failed");
   });
 
   it("fails when the body is not JSON", async () => {
-    stubAlmanac({ "0123456789AB": () => new Response("<html>", { status: 200 }) });
-    await expect(lookupAlmanacPlanet("0123456789AB", 0)).rejects.toThrow();
+    stubAlmanac({ "5123456789AB": () => new Response("<html>", { status: 200 }) });
+    await expect(lookupAlmanacPlanet("5123456789AB", 0)).rejects.toThrow();
   });
 });
 
@@ -214,16 +242,16 @@ describe("lookupAlmanacPlanets", () => {
   });
 
   it("returns only cached planets in cache-only mode, without contacting the Almanac", async () => {
-    writeDataFile("almanac.json", { "0123456789AB": { "0": { portal: "0123456789AB", cached: true } } });
+    writeDataFile("almanac.json", { "5123456789AB": { "0": { portal: "5123456789AB", cached: true } } });
     const fetchMock = stubAlmanac();
     const results = await lookupAlmanacPlanets(
       [
-        { portal: "0123456789ab", galaxy: 0 },
+        { portal: "5123456789ab", galaxy: 0 },
         { portal: "2123456789AB", galaxy: 0 },
       ],
       { cacheOnly: true },
     );
-    expect(results.get("0123456789AB:0")).toEqual({
+    expect(results.get("5123456789AB:0")).toEqual({
       planet: expect.objectContaining({ cached: true }),
       failed: false,
     });
@@ -234,21 +262,21 @@ describe("lookupAlmanacPlanets", () => {
   it("returns explicit failures instead of crashing when the cache cannot be read", async () => {
     mkdirSync(cachePath(), { recursive: true });
     const fetchMock = stubAlmanac();
-    const results = await lookupAlmanacPlanets([{ portal: "0123456789ab", galaxy: 0 }]);
-    expect(results.get("0123456789AB:0")).toEqual({ planet: null, failed: true });
+    const results = await lookupAlmanacPlanets([{ portal: "5123456789ab", galaxy: 0 }]);
+    expect(results.get("5123456789AB:0")).toEqual({ planet: null, failed: true });
     expect(console.error).toHaveBeenCalledWith("Unable to read NMS Almanac cache", expect.any(Error));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("combines cached, fetched, missing and failed planets", async () => {
-    writeDataFile("almanac.json", { "0123456789AB": { "0": { portal: "0123456789AB", cached: true } } });
+    writeDataFile("almanac.json", { "5123456789AB": { "0": { portal: "5123456789AB", cached: true } } });
     const fetchMock = stubAlmanac({
       "2123456789AB": () => new Response("", { status: 404 }),
       "3123456789AB": () => new Response("", { status: 500 }),
       "4123456789AB": () => Promise.reject(new Error("offline")),
     });
     const results = await lookupAlmanacPlanets([
-      { portal: "0123456789ab", galaxy: 0 },
+      { portal: "5123456789ab", galaxy: 0 },
       { portal: "1123456789AB", galaxy: 0 },
       { portal: "1123456789ab", galaxy: 0 },
       { portal: "1123456789AB", galaxy: 1 },
@@ -258,7 +286,7 @@ describe("lookupAlmanacPlanets", () => {
     ]);
 
     expect(Object.fromEntries(results)).toEqual({
-      "0123456789AB:0": { planet: { portal: "0123456789AB", cached: true }, failed: false },
+      "5123456789AB:0": { planet: { portal: "5123456789AB", cached: true }, failed: false },
       "1123456789AB:0": { planet: { portal: "1123456789AB", galaxy: "1" }, failed: false },
       "1123456789AB:1": { planet: { portal: "1123456789AB", galaxy: "2" }, failed: false },
       "2123456789AB:0": { planet: null, failed: false },
@@ -268,7 +296,7 @@ describe("lookupAlmanacPlanets", () => {
     // Ogni pianeta mancante è scaricato una sola volta, quelli in cache mai.
     expect(fetchMock).toHaveBeenCalledTimes(5);
     expect(readCache()).toEqual({
-      "0123456789AB": { "0": { portal: "0123456789AB", cached: true } },
+      "5123456789AB": { "0": { portal: "5123456789AB", cached: true } },
       "1123456789AB": {
         "0": { portal: "1123456789AB", galaxy: "1" },
         "1": { portal: "1123456789AB", galaxy: "2" },
@@ -289,11 +317,11 @@ describe("lookupAlmanacPlanets", () => {
         return jsonResponse({ portal: new URL(String(input)).pathname.split("/").pop() });
       }),
     );
-    const targets = Array.from({ length: 14 }, (_, index) => ({ portal: "0123456789AB", galaxy: index }));
+    const targets = Array.from({ length: 14 }, (_, index) => ({ portal: "5123456789AB", galaxy: index }));
     const results = await lookupAlmanacPlanets(targets);
     expect(results.size).toBe(14);
     expect(peak).toBe(6);
-    expect(Object.keys(readCache()["0123456789AB"])).toHaveLength(14);
+    expect(Object.keys(readCache()["5123456789AB"])).toHaveLength(14);
   });
 
   it("does nothing for an empty list", async () => {
@@ -305,14 +333,14 @@ describe("lookupAlmanacPlanets", () => {
 
   it("returns results even when saving the cache fails", async () => {
     stubAlmanac({
-      "0123456789AB": () => {
+      "5123456789AB": () => {
         // Un'altra scrittura rende il file della cache illeggibile prima del salvataggio.
         mkdirSync(cachePath(), { recursive: true });
-        return jsonResponse({ portal: "0123456789AB" });
+        return jsonResponse({ portal: "5123456789AB" });
       },
     });
-    const results = await lookupAlmanacPlanets([{ portal: "0123456789AB", galaxy: 0 }]);
-    expect(results.get("0123456789AB:0")).toEqual({ planet: { portal: "0123456789AB" }, failed: false });
+    const results = await lookupAlmanacPlanets([{ portal: "5123456789AB", galaxy: 0 }]);
+    expect(results.get("5123456789AB:0")).toEqual({ planet: { portal: "5123456789AB" }, failed: false });
     expect(console.error).toHaveBeenCalledWith("Unable to save NMS Almanac planets", expect.anything());
   });
 });

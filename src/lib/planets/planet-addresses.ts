@@ -1,5 +1,11 @@
 export type SystemPlanetAddress = Readonly<{ portal: string; number: number }>;
 
+// In No Man's Sky a portal starting with 0 leads to the first planet: every system has planets, and 1 is the first.
+export function planetOnePortal(portal: string) {
+  const address = portal.toUpperCase();
+  return address.startsWith("0") ? `1${address.slice(1)}` : address;
+}
+
 export async function getSystemPlanetAddresses(systemAddress: string, galaxy: number): Promise<SystemPlanetAddress[]> {
   const portal = systemAddress.toUpperCase();
   const { planetSeeds } = await import("@/lib/nms-core/system.js");

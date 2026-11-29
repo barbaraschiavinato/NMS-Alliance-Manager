@@ -1,5 +1,6 @@
 import { almanacRetryAfterSeconds, noteAlmanacRateLimit } from "@/lib/almanac/almanac-rate-limit";
 import { almanacDocumentUrl, almanacPlanetUrl, almanacSystemUrl } from "@/lib/almanac/almanac-config";
+import { planetOnePortal } from "@/lib/planets/planet-addresses";
 
 type AlmanacRecord = Record<string, unknown>;
 
@@ -110,7 +111,7 @@ export async function normalizeAlmanacPlanet(planet: AlmanacRecord, allowRefresh
     if (
       fresh.kind !== "planet" ||
       typeof fresh.portal !== "string" ||
-      fresh.portal.toUpperCase() !== planet.portal.toUpperCase() ||
+      planetOnePortal(fresh.portal) !== planetOnePortal(planet.portal) ||
       fresh.galaxy !== planet.galaxy ||
       fresh.words === planet.words
     ) {

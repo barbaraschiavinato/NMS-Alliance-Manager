@@ -197,7 +197,6 @@ describe("GET /api/stations", () => {
     fetchMock.mockImplementation(async (input: string | URL | Request) => {
       const requestUrl = new URL(String(input));
       const address = requestUrl.pathname.split("/").pop();
-      if (address === P0) return new Response("", { status: 404 });
       return Response.json({
         portal: address,
         pictures: { disc: "/planets/planet-one.jpg" },
@@ -217,7 +216,7 @@ describe("GET /api/stations", () => {
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
       `https://nmsalmanac.com/api/planets/${P1}?galaxy=1`,
     ]);
-    expect(readDataFile<Record<string, Record<string, unknown>>>("almanac.json")[P0]["0"]).toMatchObject({
+    expect(readDataFile<Record<string, Record<string, unknown>>>("almanac.json")[P1]["0"]).toMatchObject({
       portal: P1,
     });
   });
@@ -245,29 +244,18 @@ describe("GET /api/stations", () => {
       lines: { headline: { word: "Planet One" }, band: { star: { word: "Yellow" } } },
     });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(readDataFile<Record<string, Record<string, unknown>>>("almanac.json")[P0]["0"]).toMatchObject({
-      portal: P1,
-      pictures: { disc: "/planets/planet-one.jpg" },
-    });
+    expect(readDataFile<Record<string, unknown>>("almanac.json")).not.toHaveProperty("0123456789AB");
   });
 
-  it("preserves other galaxies when adding fallback data and serves it even if alias persistence fails", async () => {
-    const planet = { portal: P1, pictures: { disc: "/planets/one.jpg" }, lines: { band: {} } };
-    writeDataFile("almanac.json", { [P0]: { 0: { portal: P0 }, 1: planet }, [P1]: { 0: planet } });
-    const writeResponses = almanacStore.writeAlmanacResponses;
-    vi.spyOn(almanacStore, "writeAlmanacResponses").mockImplementation(async (entries) => {
-      if (entries.some((entry) => entry.portalCode === P0)) throw new Error("storage unavailable");
-      await writeResponses(entries);
-    });
-    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("keeps using an entry archived under the 0 address, without asking again", async () => {
+    const planet = { portal: P0, pictures: { disc: "/planets/one.jpg" }, lines: { band: {} } };
+    writeDataFile("almanac.json", { [P0]: { 0: planet } });
     signInAs(cast.user);
 
     const response = await getStations();
 
     expect(response.status).toBe(200);
     expect((await response.json()).stations[0].planet).toEqual(planet);
-    expect(readDataFile<Record<string, Record<string, unknown>>>("almanac.json")[P0]["1"]).toEqual(planet);
-    expect(logError).toHaveBeenCalledWith("Unable to cache station Almanac fallbacks", expect.any(Error));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -303,9 +291,7 @@ describe("GET /api/stations", () => {
       },
     });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(readDataFile<Record<string, Record<string, unknown>>>("almanac.json")[stationPortal]["0"]).toMatchObject({
-      portal: planetOnePortal,
-    });
+    expect(readDataFile<Record<string, unknown>>("almanac.json")).not.toHaveProperty("00A90348AAB8");
   });
 
   it("replaces incomplete cached Almanac data for existing zero-code stations", async () => {
@@ -334,9 +320,8 @@ describe("GET /api/stations", () => {
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
       `https://nmsalmanac.com/api/planets/${P1}?galaxy=1`,
     ]);
-    expect(readDataFile<Record<string, Record<string, unknown>>>("almanac.json")[P0]["0"]).toMatchObject({
+    expect(readDataFile<Record<string, Record<string, unknown>>>("almanac.json")[P1]["0"]).toMatchObject({
       portal: P1,
-      pictures: { disc: "/planets/planet-one.jpg" },
     });
   });
 
@@ -526,11 +511,9 @@ describe("POST /api/stations", () => {
   });
 
   it("saves a member's own station and caches the almanac planet", async () => {
-    fetchMock.mockImplementation(async (input: string | URL | Request) => {
-      const address = new URL(String(input)).pathname.split("/").pop();
-      if (address === `1${Q0.slice(1)}`) return new Response("", { status: 404 });
-      return Response.json({ portal: Q0.toLowerCase(), lines: {} });
-    });
+    // Q0 starts with 0: the Almanac is asked and the cache written for planet one.
+    const planetOne = `1${Q0.slice(1)}`;
+    fetchMock.mockResolvedValue(Response.json({ portal: planetOne.toLowerCase(), lines: {} }));
     signInAs(cast.user);
     const response = await post({ portal: Q0.toLowerCase(), galaxy: 7, name: " Outpost ", note: " Water world " });
     expect(response.status).toBe(201);
@@ -544,11 +527,11 @@ describe("POST /api/stations", () => {
     });
     expect(Date.parse(stored?.createdAt ?? "")).not.toBeNaN();
     expect(fetchMock).toHaveBeenCalledWith(
-      `https://nmsalmanac.com/api/planets/${Q0}?galaxy=8`,
+      `https://nmsalmanac.com/api/planets/${planetOne}?galaxy=8`,
       expect.objectContaining({ cache: "no-store" }),
     );
-    expect(readDataFile<Record<string, Record<string, unknown>>>("almanac.json")[Q0]["7"]).toEqual({
-      portal: Q0.toLowerCase(),
+    expect(readDataFile<Record<string, Record<string, unknown>>>("almanac.json")[planetOne]["7"]).toEqual({
+      portal: planetOne.toLowerCase(),
       lines: {},
     });
     const { stations } = (await response.json()) as { stations: StationView[] };
@@ -567,7 +550,9 @@ describe("POST /api/stations", () => {
       planet,
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(readDataFile<Record<string, Record<string, unknown>>>("almanac.json")[Q0]["0"]).toEqual(planet);
+    expect(readDataFile<Record<string, Record<string, unknown>>>("almanac.json")[`1${Q0.slice(1)}`]["0"]).toEqual(
+      planet,
+    );
   });
 
   it("keeps an incomplete cached station record when planet one is unavailable", async () => {
@@ -753,7 +738,6 @@ describe("PATCH /api/stations", () => {
     ]);
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
       `https://nmsalmanac.com/api/planets/${P1}?galaxy=1`,
-      `https://nmsalmanac.com/api/planets/${P0}?galaxy=1`,
     ]);
   });
 
