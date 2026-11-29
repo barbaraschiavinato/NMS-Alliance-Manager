@@ -343,7 +343,7 @@ describe("StationsPage as a member", () => {
     expect(container.querySelector("main")).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull();
     expect(screen.queryByRole("link", { name: t("details.back_to_stations") })).toBeNull();
-    expect(requests("GET", "/api/stations")[0].url.search).toBe("?cacheOnly=1");
+    expect(requests("GET", "/api/stations")[0].url.search).toBe("?cacheOnly=1&systemPortal=1234567890AB&galaxy=0");
     expect(requests("GET", "/api/farms")).toHaveLength(0);
     expect(requests("GET", "/api/pets")).toHaveLength(0);
     expect(screen.getAllByText("Fields").length).toBeGreaterThan(0);
@@ -360,7 +360,7 @@ describe("StationsPage as a member", () => {
     expect(await screen.findByRole("link", { name: /Home Base/ })).toBeInTheDocument();
     const reads = requests("GET", "/api/stations");
     expect(reads.length).toBeGreaterThan(0);
-    expect(reads.every((call) => call.url.search === "?cacheOnly=1")).toBe(true);
+    expect(reads.every((call) => call.url.search === "?cacheOnly=1&systemPortal=1234567890AB&galaxy=0")).toBe(true);
     expect(requests("GET", "/api/pets")).toHaveLength(0);
   });
 
@@ -617,8 +617,12 @@ describe("StationsPage as a member", () => {
       expect(confirm).toHaveBeenCalledTimes(2);
       if (detailMode === true) expect(router.replace).toHaveBeenCalledWith("/stations");
       if (detailMode === "embedded") {
-        expect(requests("PATCH", "/api/stations")[0].url.search).toBe("?cacheOnly=1");
-        expect(requests("DELETE", "/api/stations")[0].url.search).toBe("?cacheOnly=1");
+        expect(requests("PATCH", "/api/stations")[0].url.search).toBe(
+          "?cacheOnly=1&systemPortal=1234567890AB&galaxy=0",
+        );
+        expect(requests("DELETE", "/api/stations")[0].url.search).toBe(
+          "?cacheOnly=1&systemPortal=1234567890AB&galaxy=0",
+        );
       }
       if (detailMode === "mission" || detailMode === "embedded") {
         expect(router.refresh).toHaveBeenCalledTimes(2);

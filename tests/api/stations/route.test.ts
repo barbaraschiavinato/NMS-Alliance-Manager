@@ -813,3 +813,30 @@ describe("PATCH /api/stations", () => {
     expect((await patch(patchBody())).status).toBe(503);
   });
 });
+
+describe("GET /api/stations filtered by system", () => {
+  const read = async (query: string) => {
+    const response = await (await routes()).GET(new Request(`http://localhost${url}?cacheOnly=1${query}`));
+    return ((await response.json()) as { stations: StationView[] }).stations.map((station) => station.portal);
+  };
+
+  beforeEach(() => {
+    writeDataFile("stations-v2.json", [
+      { portal: P0, galaxy: 0, ownerId: cast.user.publicId },
+      { portal: Q0, galaxy: 0, ownerId: cast.user.publicId },
+      { portal: R0, galaxy: 1, ownerId: cast.user.publicId },
+    ]);
+    signInAs(cast.user);
+  });
+
+  it("returns the station of the system, whatever planet is asked for", async () => {
+    expect(await read(`&systemPortal=${P1}&galaxy=0`)).toEqual([P0]);
+    expect(await read(`&systemPortal=${R0}&galaxy=0`)).toEqual([]);
+  });
+
+  it("returns every station without a valid system", async () => {
+    expect(await read("")).toHaveLength(3);
+    expect(await read("&systemPortal=nope&galaxy=0")).toHaveLength(3);
+    expect(await read(`&systemPortal=${P0}`)).toHaveLength(3);
+  });
+});

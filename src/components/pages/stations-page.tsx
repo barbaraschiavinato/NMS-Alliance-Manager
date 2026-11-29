@@ -60,6 +60,7 @@ import {
   type StationIdentity,
   type SystemIdentity,
 } from "@/lib/navigation/detail-links";
+import { stationsApiUrl } from "@/lib/stations/stations-api";
 
 export type StationDetail = Readonly<{
   station: StationIdentity | null;
@@ -104,7 +105,9 @@ export function StationsPage({
   const returnDestination = useDetailReturn(detailOrigins[detail?.origin ?? "stations"].href);
   const { t } = useLocale();
   const [detailRevision, setDetailRevision] = useState(0);
-  const detailSystem = detail?.system ?? detail?.station;
+  const detailSystem = detail?.system ?? detail?.station ?? undefined;
+  const detailPortal = detailSystem?.portal;
+  const detailGalaxy = detailSystem?.galaxy;
   const [pageMember, setPageMember] = useState(currentMember);
   const [renderedAt] = useState(() => Date.now());
   const [allianceSettings, setAllianceSettings] = useState(alliance);
@@ -216,14 +219,18 @@ export function StationsPage({
   );
 
   const fetchStations = useCallback(async () => {
-    const response = await fetch(embedded ? "/api/stations?cacheOnly=1" : "/api/stations", { cache: "no-store" });
+    const system =
+      detailPortal === undefined || detailGalaxy === undefined
+        ? undefined
+        : { portal: detailPortal, galaxy: detailGalaxy };
+    const response = await fetch(stationsApiUrl({ system, cacheOnly: embedded }), { cache: "no-store" });
     const body: unknown = await response.json();
     if (!response.ok || !body || typeof body !== "object" || !("stations" in body) || !Array.isArray(body.stations)) {
       const message = body && typeof body === "object" && "error" in body ? body.error : null;
       throw new Error(typeof message === "string" ? message : "Unable to load space stations.");
     }
     return parseStations(body.stations);
-  }, [embedded]);
+  }, [detailGalaxy, detailPortal, embedded]);
 
   async function refreshStations() {
     setStations(await fetchStations());
@@ -440,8 +447,10 @@ export function StationsPage({
     setSaving(true);
     setError("");
     setNotice("");
+    const followsStation = Boolean(detail?.station && !detail.missionId && !embedded);
+    const shownSystem = followsStation ? { portal: canonicalPortal, galaxy } : detailSystem;
     try {
-      const response = await fetch(embedded ? "/api/stations?cacheOnly=1" : "/api/stations", {
+      const response = await fetch(stationsApiUrl({ system: shownSystem, cacheOnly: embedded }), {
         method: editingStation ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
@@ -527,7 +536,7 @@ export function StationsPage({
     setError("");
     setNotice("");
     try {
-      const response = await fetch(embedded ? "/api/stations?cacheOnly=1" : "/api/stations", {
+      const response = await fetch(stationsApiUrl({ system: detailSystem, cacheOnly: embedded }), {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ portal: stationPortal, galaxy: stationGalaxy, ownerId }),
@@ -592,6 +601,9 @@ export function StationsPage({
     }
   }
 
+  // A detail only loads its own system, so its length is not the total shown in the sidebar.
+  const stationTotal = detail || loading ? sidebarStationCount : stations.length;
+
   const stationSection = (
     <DetailSection title={detail ? "details.station" : undefined}>
       {detail && !detail.station ? (
@@ -654,7 +666,7 @@ export function StationsPage({
         refreshRevision={detailRevision}
         currentMember={pageMember}
         alliance={allianceSettings}
-        sidebarStationCount={stations.length}
+        sidebarStationCount={sidebarStationCount}
         systemScope={detailSystem}
         featuredMissionId={detail.missionId}
         associatedFirst={detail.associatedFirst}
@@ -689,7 +701,7 @@ export function StationsPage({
       beforeSystem={detail.featuredPlanet ? missionSection : undefined}
       almanacLookupFailed={detail.almanacLookupFailed}
       missionCount={missionCount}
-      stationCount={stations.length}
+      stationCount={stationTotal}
     />
   ) : null;
   const Content = embedded ? "div" : "main";
@@ -706,7 +718,7 @@ export function StationsPage({
           currentMember={pageMember}
           missionCount={missionCount}
           settings={allianceSettings}
-          stationCount={loading ? sidebarStationCount : stations.length}
+          stationCount={stationTotal}
           offlineCount={sidebarOfflineCount}
           userCount={sidebarUserCount}
         />
@@ -787,7 +799,7 @@ export function StationsPage({
                 alliance={allianceSettings}
                 currentMember={pageMember}
                 missionCount={missionCount}
-                stationCount={stations.length}
+                stationCount={stationTotal}
                 systemScope={detailSystem}
               />
             </>

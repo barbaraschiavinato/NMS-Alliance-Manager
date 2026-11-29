@@ -41,6 +41,7 @@ import { useNavigationSearchState } from "@/components/shared/navigation-search-
 import { sortByCreatedAtDescending } from "@/lib/utils/created-at";
 import { isSameSystem, type DetailOrigin, type SystemIdentity } from "@/lib/navigation/detail-links";
 import { DetailSection, useDetailReturn } from "@/components/shared/detail-page";
+import { stationsApiUrl } from "@/lib/stations/stations-api";
 
 const missionTypeLabels: Record<Mission["targetSpecialty"], string> = {
   all: "Tutti",
@@ -50,6 +51,25 @@ const missionTypeLabels: Record<Mission["targetSpecialty"], string> = {
   explorer: "Esploratori",
   other: "Altro",
 };
+
+async function fetchStationOwners(url: string): Promise<StationOwnerOption[]> {
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw new Error("Unable to load station owners.");
+  const body: unknown = await response.json();
+  if (!body || typeof body !== "object" || !("stations" in body) || !Array.isArray(body.stations)) {
+    throw new Error("Unable to load station owners.");
+  }
+  return body.stations.flatMap((value): StationOwnerOption[] => {
+    if (!value || typeof value !== "object") return [];
+    const station = value as Record<string, unknown>;
+    return typeof station.portal === "string" &&
+      typeof station.galaxy === "number" &&
+      typeof station.ownerId === "string" &&
+      typeof station.ownerName === "string"
+      ? [{ portal: station.portal, galaxy: station.galaxy, ownerId: station.ownerId, ownerName: station.ownerName }]
+      : [];
+  });
+}
 
 export function MissionDashboard({
   currentMember,
@@ -101,6 +121,7 @@ export function MissionDashboard({
   const [members, setMembers] = useState<AllianceMember[]>([]);
   const [stationOwners, setStationOwners] = useState<StationOwnerOption[]>([]);
   const [stationOwnersLoaded, setStationOwnersLoaded] = useState(false);
+  const [allStationOwners, setAllStationOwners] = useState<StationOwnerOption[] | null>(null);
   const [alliance, setAlliance] = useState(initialAlliance);
   const [adminOpen, setAdminOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -128,8 +149,19 @@ export function MissionDashboard({
     : systemScope
       ? `/api/missions?${new URLSearchParams({ stationPortal: systemScope.portal, galaxy: String(systemScope.galaxy) })}`
       : "/api/missions";
-  const stationOwnersUrl =
-    detailOrigin === "farms" || detailOrigin === "pets" ? "/api/stations?cacheOnly=1" : "/api/stations";
+  const stationsCacheOnly = detailOrigin === "farms" || detailOrigin === "pets";
+  const stationOwnersUrl = stationsApiUrl({ system: systemScope, cacheOnly: stationsCacheOnly });
+  // The mission form can move a mission to any system: in a detail it needs every station, loaded only while it is open.
+  const allStationOwnersUrl =
+    systemScope && canManage && dialogOpen && !dialogInitialValues
+      ? stationsApiUrl({ cacheOnly: stationsCacheOnly })
+      : null;
+  useEffect(() => {
+    if (!allStationOwnersUrl) return;
+    fetchStationOwners(allStationOwnersUrl)
+      .then(setAllStationOwners)
+      .catch(() => setAllStationOwners(null));
+  }, [allStationOwnersUrl]);
   useEffect(() => {
     loadCovered();
     fetch(missionsUrl, { cache: "no-store" })
@@ -163,30 +195,8 @@ export function MissionDashboard({
           setMembers((await response.json()) as AllianceMember[]);
         })
         .catch(() => setMembers([]));
-      fetch(stationOwnersUrl, { cache: "no-store" })
-        .then(async (response) => {
-          if (!response.ok) throw new Error("Unable to load station owners.");
-          const body: unknown = await response.json();
-          if (!body || typeof body !== "object" || !("stations" in body) || !Array.isArray(body.stations)) {
-            throw new Error("Unable to load station owners.");
-          }
-          const options = body.stations.flatMap((value): StationOwnerOption[] => {
-            if (!value || typeof value !== "object") return [];
-            const station = value as Record<string, unknown>;
-            return typeof station.portal === "string" &&
-              typeof station.galaxy === "number" &&
-              typeof station.ownerId === "string" &&
-              typeof station.ownerName === "string"
-              ? [
-                  {
-                    portal: station.portal,
-                    galaxy: station.galaxy,
-                    ownerId: station.ownerId,
-                    ownerName: station.ownerName,
-                  },
-                ]
-              : [];
-          });
+      fetchStationOwners(stationOwnersUrl)
+        .then((options) => {
           setStationOwners(options);
           setStationOwnersLoaded(true);
         })
@@ -648,7 +658,7 @@ export function MissionDashboard({
             }));
             setPlanetStatusAuthors((current) => ({ ...current, [planetSystemStatusKey(portal, galaxy)]: authors }));
           }}
-          stationOwners={stationOwners}
+          stationOwners={(systemScope && allStationOwners) || stationOwners}
         />
       )}
       {planetMission && (

@@ -19,6 +19,8 @@ import {
   updateStationPortal,
 } from "@/lib/stations/stations-store";
 import { readMissions, writeMissions } from "@/lib/missions/store";
+import { isSameSystem, type SystemIdentity } from "@/lib/navigation/detail-links";
+import { stationsApiSystem } from "@/lib/stations/stations-api";
 import { withRequestMemo } from "@/lib/storage/request-memo";
 import { apiError, badRequest, conflict, forbidden, notFound } from "@/lib/utils/api-responses";
 
@@ -31,7 +33,7 @@ export const GET = withRequestMemo(async function GET(request?: Request) {
   try {
     const cacheOnly = request ? new URL(request.url).searchParams.get("cacheOnly") === "1" : false;
     return NextResponse.json(
-      { stations: await readStations(member, !cacheOnly, cacheOnly) },
+      { stations: await readStations(member, !cacheOnly, cacheOnly, request && stationsApiSystem(request.url)) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
@@ -93,7 +95,14 @@ export const POST = withRequestMemo(async function POST(request: Request) {
     await addStationPortal(ownerMember.publicId, portal, galaxy, name, member.publicId, note);
     if (new URL(request.url).searchParams.get("cacheOnly") !== "1") await cacheStationPlanet(portal, galaxy);
     return NextResponse.json(
-      { stations: await readStations(member, false, new URL(request.url).searchParams.get("cacheOnly") === "1") },
+      {
+        stations: await readStations(
+          member,
+          false,
+          new URL(request.url).searchParams.get("cacheOnly") === "1",
+          stationsApiSystem(request.url),
+        ),
+      },
       { status: 201 },
     );
   } catch (error) {
@@ -142,7 +151,12 @@ export const DELETE = withRequestMemo(async function DELETE(request: Request) {
     }
     await removeStationPortal(ownerMember.publicId, portal, galaxy);
     return NextResponse.json({
-      stations: await readStations(member, false, new URL(request.url).searchParams.get("cacheOnly") === "1"),
+      stations: await readStations(
+        member,
+        false,
+        new URL(request.url).searchParams.get("cacheOnly") === "1",
+        stationsApiSystem(request.url),
+      ),
     });
   } catch (error) {
     console.error("Unable to remove station portal", error);
@@ -286,7 +300,12 @@ export const PATCH = withRequestMemo(async function PATCH(request: Request) {
     }
     if (new URL(request.url).searchParams.get("cacheOnly") !== "1") await cacheStationPlanet(portal, galaxy);
     return NextResponse.json({
-      stations: await readStations(member, false, new URL(request.url).searchParams.get("cacheOnly") === "1"),
+      stations: await readStations(
+        member,
+        false,
+        new URL(request.url).searchParams.get("cacheOnly") === "1",
+        stationsApiSystem(request.url),
+      ),
     });
   } catch (error) {
     console.error("Unable to update station portal", error);
@@ -294,15 +313,22 @@ export const PATCH = withRequestMemo(async function PATCH(request: Request) {
   }
 });
 
-async function readStations(member: AllianceMember, loadMissingZeroPlanets = true, cacheOnly = false) {
+async function readStations(
+  member: AllianceMember,
+  loadMissingZeroPlanets = true,
+  cacheOnly = false,
+  system?: SystemIdentity,
+) {
   const canViewAllStations =
     hasRole(member, "moderator") ||
     member.specialty === "explorer" ||
     member.specialty === "builder" ||
     member.specialty === "ranger";
-  const stations = canViewAllStations
+  const visibleStations = canViewAllStations
     ? await readAllStationPortals()
     : (await readStationPortals(member.publicId)).map((station) => ({ ...station, ownerId: member.publicId }));
+  // Filter before any Almanac work, so a detail view only pays for its own system.
+  const stations = system ? visibleStations.filter((station) => isSameSystem(station, system)) : visibleStations;
   const [missions, accessData] = await Promise.all([readMissions(), readAccessData()]);
   const almanacByPortal = await readAlmanacResponses(
     stations.map((station) => station.portal),
