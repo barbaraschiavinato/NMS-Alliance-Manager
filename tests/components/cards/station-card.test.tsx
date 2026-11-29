@@ -588,3 +588,18 @@ describe("station card helpers", () => {
     expect(() => parsePlanetSystemStatuses({ k: "mapped" })).toThrow("Invalid system status response.");
   });
 });
+
+describe("StationCard planet picture loading", () => {
+  it.each([false, true])("is lazy unless the card is on screen at opening, simple view %s", (simpleView) => {
+    const member = makeMember({ publicId: "viewer", specialty: "explorer", role: "user", simpleView });
+    const image = (eagerImage: boolean) =>
+      renderStation({ station: station({ planet: lushPlanet }), member, eagerImage }).container.querySelector(
+        ".station-card-planet-image",
+      );
+
+    expect(image(false)).toHaveAttribute("loading", "lazy");
+    expect(image(false)).not.toHaveAttribute("fetchpriority");
+    expect(image(true)).toHaveAttribute("loading", "eager");
+    expect(image(true)).toHaveAttribute("fetchpriority", "high");
+  });
+});

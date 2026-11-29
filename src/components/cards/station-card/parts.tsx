@@ -222,6 +222,8 @@ export function CachedPlanetInfo({ planet, onOpen }: Readonly<{ planet: CachedPl
 
 export type StationCardProps = Readonly<{
   allianceName?: string;
+  /** For the cards visible when the list opens: their planet picture is usually the largest element of the page. */
+  eagerImage?: boolean;
   isAllianceHub?: boolean;
   station: StationEntry;
   member: AllianceMember;

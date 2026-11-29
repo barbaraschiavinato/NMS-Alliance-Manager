@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { preconnect } from "react-dom";
+import { almanacSiteUrl } from "@/lib/almanac/almanac-config";
 import { LocaleProvider } from "@/components/providers/locale-provider";
 import { NavigationSearchResetProvider } from "@/components/shared/navigation-search-reset";
 import { readAccessData } from "@/lib/members/access-store";
@@ -25,6 +27,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // Planet pictures come from the Almanac: open the connection before the cards ask for them.
+  preconnect(almanacSiteUrl);
   return (
     <html lang="it" suppressHydrationWarning>
       <body>

@@ -47,6 +47,7 @@ export function StationCardSimple({
   showAssociatedMissionsLink = true,
   showMapLink = true,
   isAllianceHub = false,
+  eagerImage = false,
 }: StationCardProps) {
   const { t } = useLocale();
   const planetImageUrl = cachedPlanetImageUrl(station.planet);
@@ -92,7 +93,16 @@ export function StationCardSimple({
       {newRibbon}
       {createMissionRibbon}
       {planetImageUrl && (
-        <Image alt="" className="station-card-planet-image" height={112} src={planetImageUrl} unoptimized width={112} />
+        <Image
+          alt=""
+          fetchPriority={eagerImage ? "high" : undefined}
+          loading={eagerImage ? "eager" : "lazy"}
+          className="station-card-planet-image"
+          height={112}
+          src={planetImageUrl}
+          unoptimized
+          width={112}
+        />
       )}
       <span className="station-card-title-copy">
         <GalaxyLabel galaxy={station.galaxy} />
