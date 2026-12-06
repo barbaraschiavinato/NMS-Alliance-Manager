@@ -1142,8 +1142,9 @@ export const translations: TranslationCatalog = {
       'The space station has been purchased by completing the system objectives and claiming the central core, added to the {alliance} alliance, and renamed with the prefix "[{alliance}]" before its name.',
     "system.station_claimed_generic_tooltip":
       "The space station has been purchased by completing the system objectives and claiming the central core, added to the alliance, and renamed with the alliance prefix in square brackets before its name.",
-    "system.scanned_tooltip":
-      "The system has been scanned from space using the scanner room of a flagship (or freighter), corvette, or starship.",
+    "system.scanned_tooltip": "The system has been scanned from space using the scanner room of a flagship.",
+    "system.mapped_tooltip":
+      "The system can be scanned using the scanner room of a flagship or by landing on every planet.",
     "system.renamed_tooltip": 'The system has been renamed with the prefix "[{alliance}]" before its name.',
     "system.renamed_generic_tooltip":
       "The system has been renamed with the alliance prefix in square brackets before its name.",

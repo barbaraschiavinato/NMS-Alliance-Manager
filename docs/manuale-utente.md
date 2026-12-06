@@ -72,6 +72,8 @@ Ogni specializzazione ha le sue voci di avanzamento da spuntare:
 - **Esploratore:** Sistema scansionato, Sistema esplorato, Dati caricati.
 - **Costruttore:** Edifici costruiti, Basi caricate.
 
+Per il Ranger, "Sistema scansionato" richiede la sala scanner dell'ammiraglia; per l'Esploratore si può anche atterrare su ogni pianeta del sistema.
+
 Passa il puntatore su un task, oppure selezionalo con la tastiera, per aprire il tooltip. Nei riepiloghi compatti di sola lettura viene mostrato il nome del task e i quadratini dei task coperti da un'altra specializzazione sono nascosti. Quando il nome è già visibile accanto alla casella modificabile, il tooltip descrive cosa prevede; per la stazione riscattata e il sistema rinominato mostra anche il nome dell'alleanza configurato. Nelle caselle modificabili, i task presi in carico restano visibili e indicano chi li ha svolti.
 
 Se l'Esploratore ha già spuntato "Sistema scansionato", le voci Ranger "Sistema scansionato" e "Dati sistema caricati" compaiono spuntate, non modificabili e con il simbolo dell'Esploratore, e non contano nell'avanzamento del Ranger.
