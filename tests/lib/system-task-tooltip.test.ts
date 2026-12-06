@@ -10,13 +10,13 @@ describe("systemTaskTooltip", () => {
     ],
     [
       "system_scanned",
-      "Il sistema è stato scansionato dallo spazio con la sala scanner dell'ammiraglia (o mercantile), della corvetta o dell'astronave.",
-      "The system has been scanned from space using the scanner room of a flagship (or freighter), corvette, or starship.",
+      "Il sistema è stato scansionato dallo spazio con la sala scanner dell'ammiraglia.",
+      "The system has been scanned from space using the scanner room of a flagship.",
     ],
     [
       "mapped",
-      "Il sistema è stato scansionato dallo spazio con la sala scanner dell'ammiraglia (o mercantile), della corvetta o dell'astronave.",
-      "The system has been scanned from space using the scanner room of a flagship (or freighter), corvette, or starship.",
+      "Il sistema può essere scansionato con la sala scanner dell'ammiraglia oppure atterrando su ogni pianeta.",
+      "The system can be scanned using the scanner room of a flagship or by landing on every planet.",
     ],
     [
       "renamed",

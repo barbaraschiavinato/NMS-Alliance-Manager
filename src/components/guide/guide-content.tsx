@@ -992,7 +992,9 @@ export async function GuideContent({
                 riepiloghi compatti di sola lettura mostra il nome del task e nasconde i quadratini già coperti da
                 un&apos;altra specializzazione. Quando il nome è già visibile accanto alla casella modificabile, ne
                 descrive il significato. Le descrizioni di Stazione riscattata e Sistema rinominato mostrano il nome
-                dell&apos;alleanza configurato; i task presi in carico restano visibili e indicano chi li ha svolti.
+                dell&apos;alleanza configurato; i task presi in carico restano visibili e indicano chi li ha svolti. Per
+                il Ranger, Sistema scansionato richiede la sala scanner dell&apos;ammiraglia; per l&apos;Esploratore si
+                può anche atterrare su ogni pianeta del sistema.
               </li>
               <li>
                 Le voci Ranger sono condivise tra lo scopritore della stazione e il Ranger con una missione assegnata

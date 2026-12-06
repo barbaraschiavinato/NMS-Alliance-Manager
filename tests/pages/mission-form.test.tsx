@@ -171,8 +171,13 @@ describe("MissionForm", () => {
     const [rangerScan, explorerScan] = within(dialog).getAllByRole("checkbox", { name: "System scanned" });
     expect(rangerScan.closest("label")).toHaveClass("system-task-tooltip-ranger");
     expect(explorerScan.closest("label")).toHaveClass("system-task-tooltip-explorer");
-    expect(rangerScan.closest("label")?.getAttribute("data-tooltip")).toBe(
-      explorerScan.closest("label")?.getAttribute("data-tooltip"),
+    expect(rangerScan.closest("label")).toHaveAttribute(
+      "data-tooltip",
+      "The system has been scanned from space using the scanner room of a flagship.",
+    );
+    expect(explorerScan.closest("label")).toHaveAttribute(
+      "data-tooltip",
+      "The system can be scanned using the scanner room of a flagship or by landing on every planet.",
     );
     expect(within(dialog).getByRole("checkbox", { name: "Buildings built" }).closest("label")).toHaveClass(
       "system-task-tooltip-builder",

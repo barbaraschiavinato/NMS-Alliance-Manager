@@ -1156,8 +1156,9 @@ export const translations: TranslationCatalog = {
       "La stazione spaziale è stata acquistata completando gli obiettivi di sistema, riscattando il nucleo centrale, aggiungendola all'alleanza {alliance} e rinominandola con il prefisso «[{alliance}]» prima del nome.",
     "system.station_claimed_generic_tooltip":
       "La stazione spaziale è stata acquistata completando gli obiettivi di sistema, riscattando il nucleo centrale, aggiungendola all'alleanza e rinominandola con il prefisso dell'alleanza tra parentesi quadre prima del nome.",
-    "system.scanned_tooltip":
-      "Il sistema è stato scansionato dallo spazio con la sala scanner dell'ammiraglia (o mercantile), della corvetta o dell'astronave.",
+    "system.scanned_tooltip": "Il sistema è stato scansionato dallo spazio con la sala scanner dell'ammiraglia.",
+    "system.mapped_tooltip":
+      "Il sistema può essere scansionato con la sala scanner dell'ammiraglia oppure atterrando su ogni pianeta.",
     "system.renamed_tooltip": "Il sistema è stato rinominato con il prefisso «[{alliance}]» prima del nome.",
     "system.renamed_generic_tooltip":
       "Il sistema è stato rinominato con il prefisso dell'alleanza tra parentesi quadre prima del nome.",

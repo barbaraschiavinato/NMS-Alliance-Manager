@@ -4,7 +4,7 @@ import { translate, type Locale } from "@/lib/translations";
 const tooltipKeys: Record<Exclude<MissionSystemStatus, "data_error">, string> = {
   station_claimed: "system.station_claimed_tooltip",
   system_scanned: "system.scanned_tooltip",
-  mapped: "system.scanned_tooltip",
+  mapped: "system.mapped_tooltip",
   planets_classified: "system.explored_tooltip",
   data_uploaded: "system.uploaded_tooltip",
   buildings_built: "system.buildings_tooltip",

@@ -122,8 +122,13 @@ describe("MissionSystemProgress", () => {
     const [rangerScan, explorerScan] = screen.getAllByRole("checkbox", { name: "Sistema scansionato" });
     expect(rangerScan.closest("label")).toHaveClass("system-task-tooltip-ranger");
     expect(explorerScan.closest("label")).toHaveClass("system-task-tooltip-explorer");
-    expect(rangerScan.closest("label")?.getAttribute("data-tooltip")).toBe(
-      explorerScan.closest("label")?.getAttribute("data-tooltip"),
+    expect(rangerScan.closest("label")).toHaveAttribute(
+      "data-tooltip",
+      "Sistema scansionato\nIl sistema è stato scansionato dallo spazio con la sala scanner dell'ammiraglia.",
+    );
+    expect(explorerScan.closest("label")).toHaveAttribute(
+      "data-tooltip",
+      "Sistema scansionato\nIl sistema può essere scansionato con la sala scanner dell'ammiraglia oppure atterrando su ogni pianeta.",
     );
     expect(screen.getByRole("checkbox", { name: "Edifici costruiti" }).closest("label")).toHaveClass(
       "system-task-tooltip-builder",
