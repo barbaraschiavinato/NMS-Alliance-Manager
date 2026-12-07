@@ -22,7 +22,7 @@ import {
   type PlanetSystemStatusAuthors,
   type PlanetSystemStatuses,
 } from "@/lib/planets/planet-system-status";
-import { useEffect, useRef, useState, useId } from "react";
+import { useEffect, useRef, useState, useId, type ReactNode } from "react";
 import { type MemberMessageContext } from "@/components/modals/member-card-dialog";
 import { useLocale } from "@/components/providers/locale-provider";
 import { useAlmanacCacheOnly } from "@/components/providers/almanac-cache-policy";
@@ -207,6 +207,38 @@ export function MissionRowAction({
     );
   }
   return null;
+}
+
+// The assignee gets a pencil, which also shows the notes, in place of the read-only notes button (the children).
+// Moderators and admins get their pencil from MissionRowAction and keep the notes button.
+export function MissionAssigneeActions({
+  mission,
+  currentMember,
+  canManage,
+  onEdit,
+  children,
+}: Readonly<{
+  mission: Mission;
+  currentMember: AllianceMember;
+  canManage: boolean;
+  onEdit: (mission: Mission) => void;
+  children: ReactNode;
+}>) {
+  const { t } = useLocale();
+  if (canManage || mission.assignedMemberId !== currentMember.publicId) return children;
+  return (
+    <div className="mission-card-assignee-actions">
+      <button
+        aria-label={`${t("common.edit")} ${mission.title}`}
+        className="row-action row-action-edit"
+        data-tooltip={t("missions.edit_mission")}
+        onClick={() => onEdit(mission)}
+        type="button"
+      >
+        <EditIcon size={15} />
+      </button>
+    </div>
+  );
 }
 
 export function MissionStationLink({

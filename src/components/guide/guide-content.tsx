@@ -82,7 +82,8 @@ const commonButtons: { label: string; icon: IconComponent; color: string; meanin
     label: "Modifica",
     icon: EditIcon,
     color: "#d0d4d0",
-    meaning: "Modifica la missione o la stazione. Compare solo se l'hai creata tu o se ti è assegnata.",
+    meaning:
+      "Sulle missioni assegnate a te modifica nome, obiettivo, nome del sistema e note; sulle stazioni compare se le hai scoperte tu.",
   },
   {
     label: "Elimina",

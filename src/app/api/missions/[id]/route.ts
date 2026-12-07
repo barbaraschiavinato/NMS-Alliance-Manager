@@ -3,6 +3,7 @@ import {
   isDifferentPlanetInSameSystem,
   isMissionInput,
   isMissionStatus,
+  isMissionTextUpdate,
   specialtyAlreadyCovered,
   withCompletedAt,
   type MissionStatus,
@@ -37,7 +38,7 @@ export const PATCH = withRequestMemo(async function PATCH(request: Request, cont
     const index = missions.findIndex((mission) => mission.id === id);
     if (index === -1) return notFound("errors.mission_not_found");
     let updated;
-    if (hasRole(member, "moderator") && !isProgressUpdate(input)) {
+    if (hasRole(member, "moderator") && !isProgressUpdate(input) && !isMissionTextUpdate(input)) {
       if (!isMissionInput(input)) return badRequest("errors.invalid_mission_data");
       const existingMission = missions[index];
       const stations = await readAllStationPortals();
@@ -93,6 +94,17 @@ export const PATCH = withRequestMemo(async function PATCH(request: Request, cont
         assignedMemberId: assignedMember?.publicId ?? assignedMemberId,
         systemAddress: input.systemAddress.toUpperCase(),
         id,
+      };
+    } else if (isMissionTextUpdate(input)) {
+      const existingMission = missions[index];
+      if (existingMission.assignedMemberId !== member.publicId) {
+        return forbidden("missions.you_can_only_update_progress_on_missions_assigned_to_you");
+      }
+      updated = {
+        ...existingMission,
+        ...input,
+        // A system name typed by hand is no longer the Almanac one.
+        systemLabelFromAlmanac: input.system === existingMission.system && existingMission.systemLabelFromAlmanac,
       };
     } else {
       if (missions[index].assignedMemberId !== member.publicId || !isProgressUpdate(input)) {

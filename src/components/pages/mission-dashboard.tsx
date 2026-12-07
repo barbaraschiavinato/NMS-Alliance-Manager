@@ -8,6 +8,7 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { Hero, HeroAddButton } from "@/components/layout/hero";
 import { MissionForm, type StationOwnerOption } from "@/components/modals/mission-form";
+import { MissionTextForm } from "@/components/modals/mission-text-form";
 import { MissionList, type MissionFilter } from "@/components/sections/mission-list";
 import {
   canViewMission,
@@ -17,6 +18,7 @@ import {
   specialtyAlreadyCovered,
   type Mission,
   type MissionInput,
+  type MissionTextUpdate,
   type MissionSpecialty,
 } from "@/lib/missions/missions";
 import type { AllianceMember, AllianceSettings } from "@/lib/members/access-store";
@@ -306,6 +308,19 @@ export function MissionDashboard({
         ? "Created 3 missions: one each for Builders, Rangers, and Explorers."
         : "Mission added to the log.",
     );
+  }
+
+  async function saveMissionTexts(id: string, input: MissionTextUpdate) {
+    const response = await fetch(`/api/missions/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error ?? "Unable to save the mission.");
+    const saved = body as Mission;
+    updateMissions((current) => current.map((mission) => (mission.id === saved.id ? saved : mission)));
+    setNotice("Mission updated.");
   }
 
   async function deleteMission(id: string) {
@@ -635,7 +650,14 @@ export function MissionDashboard({
           </button>
         </output>
       )}
-      {dialogOpen && (
+      {dialogOpen && dialogMission && !canManage && (
+        <MissionTextForm
+          mission={dialogMission}
+          onClose={() => setDialogOpen(false)}
+          onSave={(input) => saveMissionTexts(dialogMission.id, input)}
+        />
+      )}
+      {dialogOpen && (canManage || !dialogMission) && (
         <MissionForm
           allianceName={tooltipAllianceName}
           existingMissions={missions}

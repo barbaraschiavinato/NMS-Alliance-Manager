@@ -220,6 +220,23 @@ export function isDifferentPlanetInSameSystem(
   return first[0] !== second[0] && first.slice(1) === second.slice(1);
 }
 
+// What the assignee of a mission may edit: its texts, never its address, type, assignment, priority or progress.
+export type MissionTextUpdate = Pick<Mission, "title" | "description" | "system"> & { notes: string };
+
+const missionTextKeys = ["title", "description", "system", "notes"] as const;
+
+export function isMissionTextUpdate(value: unknown): value is MissionTextUpdate {
+  if (!value || typeof value !== "object") return false;
+  const update = value as Record<string, unknown>;
+  return (
+    Object.keys(update).length === missionTextKeys.length &&
+    missionTextKeys.every((key) => typeof update[key] === "string") &&
+    (update.title as string).trim().length > 0 &&
+    (update.title as string).length <= 120 &&
+    (update.notes as string).length <= 1000
+  );
+}
+
 export function isMissionInput(value: unknown): value is MissionInput {
   if (!value || typeof value !== "object") return false;
   const mission = value as Record<string, unknown>;
