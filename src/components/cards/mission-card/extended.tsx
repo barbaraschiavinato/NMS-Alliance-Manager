@@ -12,9 +12,9 @@ import { almanacStarCount, almanacSystemFacts } from "@/lib/almanac/almanac-fact
 import { editableSystemStatusRoles, systemProgressCap, systemProgressFloor } from "@/lib/planets/planet-system-status";
 import { MissionSystemProgress } from "@/components/shared/mission-system-progress";
 import {
-  isMissionAssignee,
   targetSpecialtyNames,
   MissionRowAction,
+  MissionAssigneeActions,
   MissionStationLink,
   MissionTitle,
   almanacDiscImageUrl,
@@ -71,7 +71,6 @@ export function MissionCardExtended({
   const canUpdateSystemStatus =
     mission.assignedMemberId === currentMember.publicId && !locked && mission.status !== "pending";
   const canUpdateProgress = !canManage && canUpdateSystemStatus;
-  const canViewNotes = canManage || isMissionAssignee(mission, currentMember);
   return (
     <article className={`mission-card mission-card-ribbon mission-card-extended${missionPriorityCardClass(mission)}`}>
       <div className="mission-card-heading">
@@ -187,7 +186,9 @@ export function MissionCardExtended({
             onDeleteMission={onDeleteMission}
             onEdit={onEdit}
           />
-          {canViewNotes && <MissionNotesButton mission={mission} onView={onViewNotes} />}
+          <MissionAssigneeActions canManage={canManage} currentMember={currentMember} mission={mission} onEdit={onEdit}>
+            <MissionNotesButton mission={mission} onView={onViewNotes} />
+          </MissionAssigneeActions>
         </div>
       </div>
     </article>

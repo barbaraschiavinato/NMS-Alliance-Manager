@@ -398,6 +398,20 @@ describe("MissionCard row actions", () => {
     expect(screen.queryByText("—", { selector: ".no-row-action" })).not.toBeInTheDocument();
   });
 
+  it.each(["pending", "in_progress", "completed"] as const)(
+    "lets the assignee edit a %s mission, instead of the notes button",
+    async (status) => {
+      const target = assignedToMe({ status, notes: "Bring fuel" });
+      const { user, props } = renderMissionCard({ mission: target });
+      const edit = screen.getByRole("button", { name: "Edit Survey Alpha" });
+      expect(edit.parentElement).toHaveClass("mission-card-assignee-actions");
+      expect(screen.queryByRole("button", { name: "View notes for Survey Alpha" })).not.toBeInTheDocument();
+      await user.click(edit);
+      expect(props.onEdit).toHaveBeenCalledWith(target);
+      expect(screen.queryByRole("button", { name: "Delete Survey Alpha" })).not.toBeInTheDocument();
+    },
+  );
+
   it("gives managers edit and delete actions", async () => {
     const target = mission({ title: "Op" });
     const { user, props } = renderMissionCard({
@@ -656,12 +670,12 @@ describe("MissionCard notes", () => {
     expect(props.onViewNotes).toHaveBeenCalledWith(target);
   });
 
-  it("shows mission notes to the assignee but not to others", () => {
-    const { unmount } = renderMissionCard({ mission: assignedToMe({ notes: "x" }) });
-    expect(screen.getByRole("button", { name: "View notes for Survey Alpha" })).toBeInTheDocument();
-    unmount();
-    renderMissionCard({ mission: mission({ notes: "x" }) });
-    expect(screen.queryByRole("button", { name: /View notes/ })).not.toBeInTheDocument();
+  it("shows mission notes read-only on missions not assigned to the viewer", async () => {
+    const target = mission({ notes: "x" });
+    const { user, props } = renderMissionCard({ mission: target });
+    await user.click(screen.getByRole("button", { name: "View notes for Survey Alpha" }));
+    expect(props.onViewNotes).toHaveBeenCalledWith(target);
+    expect(screen.queryByRole("button", { name: "Edit Survey Alpha" })).not.toBeInTheDocument();
   });
 
   it("hides the notes button for blank notes", () => {

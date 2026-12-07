@@ -1,7 +1,7 @@
 import { CloseIcon, SearchIcon, ShowingAllIcon, ShowingMineIcon } from "@/components/shared/icons";
 import { Tabs } from "@/components/layout/tabs";
 import { MissionCard } from "@/components/cards/mission-card";
-import { isMissionAssignee, type PlanetNotes } from "@/components/cards/mission-card/parts";
+import { type PlanetNotes } from "@/components/cards/mission-card/parts";
 import type { Mission, MissionSpecialty, MissionStatus } from "@/lib/missions/missions";
 import type { AllianceMember } from "@/lib/members/access-store";
 import {
@@ -155,7 +155,6 @@ export function MissionList({
       (currentMember.publicId === memberId ? currentMember.image : undefined)
     );
   }
-  const canViewMissionNotes = (mission: Mission) => canManage || isMissionAssignee(mission, currentMember);
 
   return (
     <section className="mission-section">
@@ -257,7 +256,7 @@ export function MissionList({
           onClose={() => setProfileTarget(null)}
         />
       )}
-      {missionNoteView && canViewMissionNotes(missionNoteView) && (
+      {missionNoteView && (
         <div className="dialog-backdrop">
           <dialog
             aria-labelledby="mission-notes-title"

@@ -155,10 +155,15 @@
 .mission-notes-content { margin: 0; color: #d4dad6; font-size: 11px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mission-notes-dialog { width: min(460px, 100%); }
 .mission-row-actions { display: inline-flex; align-items: center; gap: 5px; }
-.mission-row-actions [data-tooltip] { position: relative; }
-.mission-row-actions [data-tooltip]::after { position: absolute; z-index: 30; right: 0; bottom: calc(100% + 7px); padding: 6px 8px; color: #f1eee7; border: 1px solid #394548; border-radius: 3px; background: #111719; box-shadow: 0 4px 14px #0008; content: attr(data-tooltip); font-size: 9px; font-weight: 500; line-height: 1.2; opacity: 0; pointer-events: none; text-transform: none; transform: translateY(3px); transition: opacity .12s, transform .12s; white-space: nowrap; }
+.mission-card-assignee-actions { display: flex; align-items: center; gap: 5px; margin-left: auto; }
+.mission-row-actions [data-tooltip],
+.mission-card-assignee-actions .row-action-edit { position: relative; }
+.mission-row-actions [data-tooltip]::after,
+.mission-card-assignee-actions .row-action-edit::after { position: absolute; z-index: 30; right: 0; bottom: calc(100% + 7px); padding: 6px 8px; color: #f1eee7; border: 1px solid #394548; border-radius: 3px; background: #111719; box-shadow: 0 4px 14px #0008; content: attr(data-tooltip); font-size: 9px; font-weight: 500; line-height: 1.2; opacity: 0; pointer-events: none; text-transform: none; transform: translateY(3px); transition: opacity .12s, transform .12s; white-space: nowrap; }
 .mission-row-actions [data-tooltip]:hover::after,
-.mission-row-actions [data-tooltip]:focus-visible::after { opacity: 1; transform: translateY(0); }
+.mission-row-actions [data-tooltip]:focus-visible::after,
+.mission-card-assignee-actions .row-action-edit:hover::after,
+.mission-card-assignee-actions .row-action-edit:focus-visible::after { opacity: 1; transform: translateY(0); }
 .mission-create-station { position: relative; }
 .mission-station-link, .mission-station-link[data-tooltip], .mission-create-station[data-tooltip] { position: relative; }
 .mission-station-link[data-tooltip]::after, .mission-create-station[data-tooltip]::after { position: absolute; z-index: 30; right: 0; bottom: calc(100% + 7px); padding: 6px 8px; color: #f1eee7; border: 1px solid #394548; border-radius: 3px; background: #111719; box-shadow: 0 4px 14px #0008; content: attr(data-tooltip); font-size: 9px; font-weight: 500; line-height: 1.2; opacity: 0; pointer-events: none; text-transform: none; transform: translateY(3px); transition: opacity .12s, transform .12s; white-space: nowrap; }
@@ -496,4 +501,15 @@ body:has(.sidebar-compact) .mission-notes-content { font-size: 17px; }
   .mission-card-actions > .mission-system-progress { margin-right: auto; }
   .mission-card-actions > .mission-card-action-buttons { display: contents; }
   .mission-card-action-buttons > .mission-action-button { order: 1; margin-top: 5px; }
+  /* The progress squares already push the buttons right: a second auto margin would strand Reopen in the middle. */
+  .mission-card-actions .mission-card-assignee-actions { margin-left: 0; }
+}
+
+/* Narrow screens: the icon buttons sit right of the task checkboxes (wrapping below only when there is no room) and the
+   primary action takes the last row. */
+@media (max-width: 950px) {
+  .main-panel.main-panel .mission-card .mission-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .main-panel.main-panel .mission-card .mission-card-actions > .mission-system-progress { flex: 1 1 180px; width: auto; min-width: 0; }
+  .main-panel.main-panel .mission-card .mission-card-actions > .mission-card-action-buttons { display: contents; }
+  .main-panel.main-panel .mission-card .mission-card-action-buttons > .mission-action-button { order: 2; flex: 1 1 100%; width: 100%; margin-top: 5px; }
 }

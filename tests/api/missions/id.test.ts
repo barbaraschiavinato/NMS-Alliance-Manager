@@ -79,6 +79,42 @@ describe("PATCH /api/missions/[id]", () => {
     expect((await patch("missing", editInput())).status).toBe(404);
   });
 
+  describe("assignee text updates", () => {
+    const texts = { title: "Renamed", description: "New objective", system: "Home", notes: "Bring fuel" };
+
+    it("changes only the texts, also on a completed mission", async () => {
+      seedMissions([{ ...mission, status: "completed", progress: 100, systemLabelFromAlmanac: true }]);
+      signInAs(explorer);
+      const res = await patch(mission.id, texts);
+      expect(res.status).toBe(200);
+      expect(readStoredMissions()[0]).toMatchObject({
+        ...texts,
+        status: "completed",
+        progress: 100,
+        systemAddress: mission.systemAddress,
+        assignedMemberId: explorer.publicId,
+        systemLabelFromAlmanac: false,
+      });
+      expect(readStoredMissions()[0].completedAt).toBeUndefined();
+    });
+
+    it("rejects members the mission is not assigned to", async () => {
+      signInAs(builder);
+      expect((await patch(mission.id, texts)).status).toBe(403);
+      expect(readStoredMissions()[0]).toMatchObject({ title: "Original" });
+    });
+
+    it.each([
+      ["an extra field", { ...texts, priority: "urgent" }],
+      ["a blank title", { ...texts, title: " " }],
+      ["too long notes", { ...texts, notes: "x".repeat(1001) }],
+    ])("rejects %s", async (_label, body) => {
+      signInAs(explorer);
+      expect((await patch(mission.id, body)).status).toBe(403);
+      expect(readStoredMissions()[0]).toMatchObject({ title: "Original" });
+    });
+  });
+
   describe("assignee progress updates", () => {
     it("updates status and progress of an assigned mission", async () => {
       signInAs(explorer);

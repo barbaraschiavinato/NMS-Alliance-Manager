@@ -42,7 +42,7 @@ Colori delle specializzazioni:
 
 **Vista semplice e ruoli.** In vista semplice tutti hanno gli stessi permessi, anche moderatori e admin, che vengono trattati come utenti normali. Quello che cambia è la **specializzazione** scelta nel profilo: Ranger, Costruttore o Esploratore. Per questo il manuale è organizzato per specializzazione, non per ruolo.
 
-**Pagine non disponibili in vista semplice.** Utenti e Giocatori offline sono nascosti, come le impostazioni dell'alleanza, l'export Excel e la gestione completa delle missioni (crearle, modificarle o assegnarle ad altri). Stazioni, Missioni e Pianeti restano visibili con i permessi da utente. Moderatori e admin le vedono passando a "vista admin" con il toggle nell'header o con la casella "Vista semplice" nel profilo.
+**Pagine non disponibili in vista semplice.** Utenti e Giocatori offline sono nascosti, come le impostazioni dell'alleanza, l'export Excel e la gestione completa delle missioni (crearle, modificarle del tutto o assegnarle ad altri). Stazioni, Missioni e Pianeti restano visibili con i permessi da utente. Moderatori e admin le vedono passando a "vista admin" con il toggle nell'header o con la casella "Vista semplice" nel profilo.
 
 **Primo accesso.**
 1. Accedi con Google.
@@ -163,7 +163,9 @@ L'azione di eliminazione, quando consentita, è sempre l'ultima, dopo modifica e
 - Il nastro in alto a sinistra delle missioni libere indica **Disponibile**; se la missione è urgente diventa rosso con la scritta **Urgente**, se ha priorità alta diventa giallo con la scritta **Prioritaria**. In questi due casi anche il bordo della scheda pulsa nello stesso colore (se disattivi **Mostra le animazioni** nel profilo il bordo resta colorato ma non pulsa). Le missioni completate mostrano **Completata**.
 - Il titolo apre il **dettaglio missione**; subito sotto compare il codice alfanumerico del portale (anche sulle schede stazione, sotto il titolo).
 - Il nome di scopritore e assegnatario apre il profilo del membro, da cui si può scrivere un messaggio.
-- Una missione completata non si modifica più. Chi l'ha completata può riaprirla.
+- Sulle missioni assegnate a te, anche completate, il pulsante con la matita permette di modificare **nome**, **obiettivo**, **nome del sistema** e **note**. Indirizzo, tipo, assegnatario, priorità e stato non si cambiano da lì.
+- Nelle missioni non assegnate a te, se ci sono delle note, il pulsante **note** le mostra in sola lettura. In quelle assegnate a te c'è solo la matita, da cui leggi e modifichi le note.
+- Chi ha completato una missione può riaprirla.
 
 <a id="dettaglio-pianeta"></a>
 
@@ -298,7 +300,7 @@ Vedi la sezione [Concetti generali](#1-concetti-generali).
 
 ## 5. Cose che non si possono fare in vista semplice
 - Approvare, bloccare o cambiare ruolo agli utenti.
-- Creare, modificare o cancellare missioni qualsiasi, o assegnarle ad altri.
+- Creare, modificare o cancellare missioni qualsiasi, o assegnarle ad altri (sulle missioni assegnate a te puoi modificare solo i testi).
 - Registrare stazioni per altri o modificare quelle altrui.
 - Esportare le stazioni o le farm in Excel.
 - Modificare le impostazioni dell'alleanza.

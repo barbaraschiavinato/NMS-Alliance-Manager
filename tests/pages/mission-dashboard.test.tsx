@@ -733,6 +733,63 @@ describe("MissionDashboard as a moderator", () => {
     expect(screen.getByText("Untouched")).toBeInTheDocument();
   });
 
+  it("lets the assignee edit only the texts of a mission", async () => {
+    const mission = makeMission({
+      id: "m-own",
+      title: "Mine",
+      targetSpecialty: "explorer",
+      assignedMemberId: explorer.publicId,
+      assignedTo: explorer.nmsName,
+    });
+    const { requests } = mockFetch(
+      dashboardRoutes([mission], { "PATCH /api/missions/m-own": { ...mission, title: "Renamed" } }),
+    );
+    const { user } = renderDashboard(explorer);
+
+    await user.click(await screen.findByRole("button", { name: `${t("common.edit")} Mine` }));
+    const dialog = screen.getByRole("dialog", { name: t("missions.edit_mission") });
+    expect(within(dialog).queryByRole("combobox")).not.toBeInTheDocument();
+    const title = within(dialog).getByDisplayValue("Mine");
+    await user.clear(title);
+    await user.type(title, "Renamed");
+    await user.click(within(dialog).getByRole("button", { name: t("common.save_changes") }));
+
+    expect(await screen.findByText(t("Mission updated."))).toBeInTheDocument();
+    expect(Object.keys(requests("PATCH", "/api/missions/m-own")[0].body as object).sort()).toEqual([
+      "description",
+      "notes",
+      "system",
+      "title",
+    ]);
+    expect(screen.getByText("Renamed")).toBeInTheDocument();
+  });
+
+  it.each([
+    [{ error: "errors.invalid_mission_data" }, "errors.invalid_mission_data"],
+    [{}, "Unable to save the mission."],
+  ])("keeps the assignee's dialog open when saving fails: %o", async (body, message) => {
+    const mission = makeMission({
+      id: "m-fail",
+      title: "Mine",
+      targetSpecialty: "explorer",
+      assignedMemberId: explorer.publicId,
+      assignedTo: explorer.nmsName,
+    });
+    mockFetch(dashboardRoutes([mission], { "PATCH /api/missions/m-fail": () => json(body, 400) }));
+    const { user } = renderDashboard(explorer);
+
+    await user.click(await screen.findByRole("button", { name: `${t("common.edit")} Mine` }));
+    const dialog = screen.getByRole("dialog", { name: t("missions.edit_mission") });
+    await user.type(within(dialog).getByLabelText(t("missions.mission_notes")), "x");
+    await user.type(within(dialog).getByPlaceholderText(t("common.details_and_completion_criteria")), "y");
+    await user.type(within(dialog).getByPlaceholderText(t("common.a_label_to_identify_it")), "z");
+    await user.click(within(dialog).getByRole("button", { name: t("common.save_changes") }));
+
+    expect(await within(dialog).findByText(t(message))).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: t("common.cancel") }));
+    expect(screen.queryByRole("dialog", { name: t("missions.edit_mission") })).not.toBeInTheDocument();
+  });
+
   it("creates a mission and reports the three-mission split", async () => {
     const { requests } = mockFetch(
       dashboardRoutes([], {

@@ -281,19 +281,19 @@ describe("MissionList", () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("shows mission notes in a dialog to the assignee", async () => {
+  it("shows mission notes of another member's mission in a dialog", async () => {
     const { user } = renderMissions({
       missions: [
         makeMission({
           id: `a-${counter}`,
-          title: "Mine",
+          title: "Theirs",
           notes: "Bring fuel",
-          assignedMemberId: "me",
-          assignedTo: "Me",
+          assignedMemberId: "other",
+          assignedTo: "Other",
         }),
       ],
     });
-    await user.click(screen.getByRole("button", { name: "View notes for Mine" }));
+    await user.click(screen.getByRole("button", { name: "View notes for Theirs" }));
     expect(screen.getByRole("dialog", { name: "Mission notes" })).toHaveTextContent("Bring fuel");
   });
 
