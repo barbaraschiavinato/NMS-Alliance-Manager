@@ -38,7 +38,8 @@ export async function storeImage(pathname: string, file: File): Promise<void> {
 export async function readImage(pathname: string): Promise<{ body: BodyInit; contentType: string } | null> {
   const blobAuthOptions = getBlobAuthOptions();
   if (blobAuthOptions) {
-    const blob = await get(pathname, { access: "private", useCache: false, ...blobAuthOptions });
+    // Every upload gets its own pathname, so the Blob cache can never serve an outdated image and saves the transfer.
+    const blob = await get(pathname, { access: "private", ...blobAuthOptions });
     if (!blob || blob.statusCode === 304) return null;
     return { body: blob.stream, contentType: blob.blob.contentType };
   }

@@ -25,14 +25,37 @@ export type ReadJsonDocumentOptions = Readonly<{
   quarantineCorruptLocalFile?: boolean;
 }>;
 
+// Last downloaded copy of each Blob document, kept for the life of the server instance. Every read still asks Blob for
+// the document, but with the copy's ETag: an unchanged one answers 304 with no body, so it costs no Fast Origin
+// Transfer. The text is kept rather than the parsed value, so callers never share objects.
+const blobCopies = new Map<string, Readonly<{ etag: string; text: string }>>();
+
+async function readBlobDocument(
+  pathname: string,
+  blobAuthOptions: NonNullable<ReturnType<typeof getBlobAuthOptions>>,
+): Promise<unknown> {
+  const copy = blobCopies.get(pathname);
+  const blob = await get(pathname, {
+    access: "private",
+    useCache: false,
+    ...(copy ? { ifNoneMatch: copy.etag } : {}),
+    ...blobAuthOptions,
+  });
+  if (!blob) {
+    blobCopies.delete(pathname);
+    return undefined;
+  }
+  if (blob.statusCode === 304) return copy ? JSON.parse(copy.text) : undefined;
+  const text = await new Response(blob.stream).text();
+  const value: unknown = JSON.parse(text);
+  if (blob.blob.etag) blobCopies.set(pathname, { etag: blob.blob.etag, text });
+  return value;
+}
+
 // Returns the parsed document, or undefined when it does not exist yet.
 export async function readJsonDocument(name: string, options: ReadJsonDocumentOptions = {}): Promise<unknown> {
   const blobAuthOptions = getBlobAuthOptions();
-  if (blobAuthOptions) {
-    const blob = await get(blobDocumentPath(name), { access: "private", useCache: false, ...blobAuthOptions });
-    if (!blob || blob.statusCode === 304) return undefined;
-    return JSON.parse(await new Response(blob.stream).text());
-  }
+  if (blobAuthOptions) return readBlobDocument(blobDocumentPath(name), blobAuthOptions);
 
   const filePath = localDocumentPath(name);
   let json: string;
@@ -56,16 +79,17 @@ export async function readJsonDocument(name: string, options: ReadJsonDocumentOp
 // values in other documents may depend on it.
 export async function writeJsonDocument(name: string, data: unknown): Promise<void> {
   try {
-    await writeJsonDocumentToStore(name, `${JSON.stringify(data, null, 2)}\n`);
+    await writeJsonDocumentToStore(name, data);
   } finally {
     clearRequestMemo();
   }
 }
 
-async function writeJsonDocumentToStore(name: string, json: string): Promise<void> {
+// Blob documents are compact, because their size is paid on every download; local files stay readable.
+async function writeJsonDocumentToStore(name: string, data: unknown): Promise<void> {
   const blobAuthOptions = getBlobAuthOptions();
   if (blobAuthOptions) {
-    await put(blobDocumentPath(name), json, {
+    await put(blobDocumentPath(name), JSON.stringify(data), {
       access: "private",
       ...blobAuthOptions,
       addRandomSuffix: false,
@@ -79,6 +103,6 @@ async function writeJsonDocumentToStore(name: string, json: string): Promise<voi
   await mkdir(path.dirname(filePath), { recursive: true });
   // Write a temporary file and rename it, so a reader never sees a half-written document.
   const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
-  await writeFile(temporaryPath, json, { encoding: "utf8", flag: "wx" });
+  await writeFile(temporaryPath, `${JSON.stringify(data, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
   await rename(temporaryPath, filePath);
 }

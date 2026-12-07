@@ -1,8 +1,15 @@
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { vi } from "vitest";
 
-type BlobGetOptions = Readonly<{ access: string; useCache?: boolean; token?: string; storeId?: string }>;
+type BlobGetOptions = Readonly<{
+  access: string;
+  useCache?: boolean;
+  ifNoneMatch?: string;
+  token?: string;
+  storeId?: string;
+}>;
 type BlobPutOptions = Readonly<{
   access: string;
   token?: string;
@@ -11,7 +18,10 @@ type BlobPutOptions = Readonly<{
   allowOverwrite?: boolean;
   contentType?: string;
 }>;
-type BlobGetResult = { statusCode: 200; stream: ReadableStream<Uint8Array> } | { statusCode: 304; stream: null } | null;
+type BlobGetResult =
+  | { statusCode: 200; stream: ReadableStream<Uint8Array>; blob: { etag: string } }
+  | { statusCode: 304; stream: null }
+  | null;
 
 type BlobMock = {
   files: Map<string, string>;
@@ -28,10 +38,12 @@ function createBlobMock(): BlobMock {
   const files = new Map<string, string>();
   return {
     files,
-    get: vi.fn(async (pathname: string) => {
+    get: vi.fn(async (pathname: string, options: BlobGetOptions) => {
       const text = files.get(pathname);
       if (text === undefined) return null;
-      return { statusCode: 200 as const, stream: new Response(text).body! };
+      const etag = `"${createHash("sha1").update(text).digest("hex")}"`;
+      if (options?.ifNoneMatch === etag) return { statusCode: 304 as const, stream: null };
+      return { statusCode: 200 as const, stream: new Response(text).body!, blob: { etag } };
     }),
     put: vi.fn(async (pathname: string, body: string) => {
       files.set(pathname, body);

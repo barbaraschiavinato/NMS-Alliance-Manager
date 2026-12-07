@@ -110,10 +110,8 @@ describe("image storage with a Blob store", () => {
     const image = await readImage(pathname);
     expect(image?.contentType).toBe("image/png");
     expect(await new Response(image?.body).text()).toBe("PNGDATA");
-    expect(get).toHaveBeenCalledWith(
-      pathname,
-      expect.objectContaining({ access: "private", useCache: false, token: "blob-token" }),
-    );
+    expect(get).toHaveBeenCalledWith(pathname, expect.objectContaining({ access: "private", token: "blob-token" }));
+    expect(get).not.toHaveBeenCalledWith(pathname, expect.objectContaining({ useCache: false }));
 
     vi.mocked(get).mockResolvedValueOnce(null);
     expect(await readImage(pathname)).toBeNull();

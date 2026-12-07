@@ -94,10 +94,7 @@ describe("GET /api/alliance/image", () => {
         expect(response.headers.get("x-content-type-options")).toBe("nosniff");
         expect(await response.text()).toBe("PNGDATA");
       }
-      expect(get).toHaveBeenCalledWith(
-        imagePath,
-        expect.objectContaining({ access: "private", useCache: false, token: "blob-token" }),
-      );
+      expect(get).toHaveBeenCalledWith(imagePath, expect.objectContaining({ access: "private", token: "blob-token" }));
     });
 
     it("rejects path traversal and non-image names without calling Blob", async () => {
