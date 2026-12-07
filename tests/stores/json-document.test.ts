@@ -103,10 +103,35 @@ describe("JSON documents (Vercel Blob)", () => {
     expect(await readJsonDocument("farms")).toBeUndefined();
   });
 
+  it("downloads a document again only when it has changed", async () => {
+    setBlobJson("alliance-manager/farms.json", [{ id: "b" }]);
+    const { readJsonDocument } = await load();
+    const first = (await readJsonDocument("farms")) as { id: string }[];
+    first[0].id = "mutated";
+
+    expect(await readJsonDocument("farms")).toEqual([{ id: "b" }]);
+    const { ifNoneMatch } = blobMock.get.mock.calls[1][1];
+    expect(ifNoneMatch).toEqual(expect.any(String));
+    await expect(blobMock.get.mock.results[1].value).resolves.toEqual({ statusCode: 304, stream: null });
+
+    setBlobJson("alliance-manager/farms.json", [{ id: "c" }]);
+    expect(await readJsonDocument("farms")).toEqual([{ id: "c" }]);
+  });
+
+  it("forgets the copy of a deleted document", async () => {
+    setBlobJson("alliance-manager/farms.json", []);
+    const { readJsonDocument } = await load();
+    await readJsonDocument("farms");
+    blobMock.files.clear();
+    expect(await readJsonDocument("farms")).toBeUndefined();
+    await readJsonDocument("farms");
+    expect(blobMock.get).toHaveBeenLastCalledWith("alliance-manager/farms.json", blobReadOptions());
+  });
+
   it("overwrites the document with the shared write options, never touching the local data folder", async () => {
     const { writeJsonDocument } = await load();
     await writeJsonDocument("farms", { a: 1 });
-    expect(blobMock.put).toHaveBeenCalledWith("alliance-manager/farms.json", '{\n  "a": 1\n}\n', blobWriteOptions());
+    expect(blobMock.put).toHaveBeenCalledWith("alliance-manager/farms.json", '{"a":1}', blobWriteOptions());
     expect(readBlobJson("alliance-manager/farms.json")).toEqual({ a: 1 });
     expect(listDataDir()).toEqual([]);
   });

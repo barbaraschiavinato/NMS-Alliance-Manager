@@ -74,7 +74,7 @@ describe("GET /api/alliance/app-icon", () => {
     expect(await response.text()).toBe("PNGDATA");
     expect(get).toHaveBeenCalledWith(
       iconPath,
-      expect.objectContaining({ access: "private", useCache: false, token: "test-blob-token" }),
+      expect.objectContaining({ access: "private", token: "test-blob-token" }),
     );
   });
 

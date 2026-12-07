@@ -359,9 +359,7 @@ describe("Blob backend", () => {
     const { readAccessData, writeAccessData } = await load();
     await writeAccessData({ members: [member], alliance: defaultAlliance });
     expect(blobMock.put).toHaveBeenCalledWith("alliance-manager/access.json", expect.any(String), blobWriteOptions());
-    expect(blobMock.put.mock.calls[0][1]).toBe(
-      `${JSON.stringify({ members: [member], alliance: defaultAlliance }, null, 2)}\n`,
-    );
+    expect(blobMock.put.mock.calls[0][1]).toBe(JSON.stringify({ members: [member], alliance: defaultAlliance }));
     expect(await readAccessData()).toEqual({ members: [member], alliance: defaultAlliance });
     expect(dataFileExists("access.json")).toBe(false);
   });
