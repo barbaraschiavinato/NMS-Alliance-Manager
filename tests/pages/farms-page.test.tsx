@@ -196,6 +196,8 @@ describe("FarmsPage", () => {
     await actor.type(screen.getByRole("textbox", { name: t("farms.search_farms") }), "sodium");
     expect(screen.getByText("Frosty")).toBeInTheDocument();
     expect(screen.queryByText("Copper hill")).toBeNull();
+    expect(screen.getByRole("tab", { name: new RegExp(t("farms.filter_all")) })).toHaveTextContent("1");
+    expect(screen.getByRole("tab", { name: new RegExp(t("farms.my_farms")) })).toHaveTextContent("0");
     await actor.clear(screen.getByRole("textbox", { name: t("farms.search_farms") }));
     await actor.type(screen.getByRole("textbox", { name: t("farms.search_farms") }), "nothing here");
     expect(screen.getByText(t("farms.no_farms_found"))).toBeInTheDocument();

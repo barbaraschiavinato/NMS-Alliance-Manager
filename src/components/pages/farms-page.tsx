@@ -136,16 +136,13 @@ export function FarmsPage({
       });
   }, [canChooseOwner]);
 
-  const ownFarms = useMemo(() => farms.filter((farm) => farm.ownerId === member.publicId), [farms, member.publicId]);
-  const visibleFarms = useMemo(() => {
+  const matchingFarms = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
-    const source = (tab === "mine" ? ownFarms : farms).filter(
+    return farms.filter(
       (farm) =>
         (!filters.plant || farm.resources.some((resource) => resource === filters.plant)) &&
-        (!filters.mineral || farm.resources.some((resource) => resource === filters.mineral)),
-    );
-    const filtered = query
-      ? source.filter((farm) =>
+        (!filters.mineral || farm.resources.some((resource) => resource === filters.mineral)) &&
+        (!query ||
           [
             farm.name,
             farm.systemName ?? "",
@@ -159,11 +156,20 @@ export function FarmsPage({
           ]
             .join(" ")
             .toLocaleLowerCase()
-            .includes(query),
-        )
-      : source;
-    return [...filtered].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
-  }, [farms, filters, ownFarms, search, t, tab, tv]);
+            .includes(query)),
+    );
+  }, [farms, filters, search, t, tv]);
+  const ownMatchingFarms = useMemo(
+    () => matchingFarms.filter((farm) => farm.ownerId === member.publicId),
+    [matchingFarms, member.publicId],
+  );
+  const visibleFarms = useMemo(
+    () =>
+      [...(tab === "mine" ? ownMatchingFarms : matchingFarms)].sort((left, right) =>
+        right.createdAt.localeCompare(left.createdAt),
+      ),
+    [matchingFarms, ownMatchingFarms, tab],
+  );
   const filterOptions = useMemo(() => {
     const resources = [...new Set(farms.flatMap((farm) => farm.resources))];
     return {
@@ -363,14 +369,14 @@ export function FarmsPage({
                     {
                       key: "all",
                       label: t("farms.filter_all"),
-                      count: farms.length,
+                      count: matchingFarms.length,
                       selected: tab === "all",
                       onSelect: () => setTab("all"),
                     },
                     {
                       key: "mine",
                       label: t("farms.my_farms"),
-                      count: ownFarms.length,
+                      count: ownMatchingFarms.length,
                       selected: tab === "mine",
                       onSelect: () => setTab("mine"),
                     },

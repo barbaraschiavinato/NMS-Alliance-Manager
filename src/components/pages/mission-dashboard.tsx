@@ -73,6 +73,19 @@ async function fetchStationOwners(url: string): Promise<StationOwnerOption[]> {
   });
 }
 
+function missionCounts(missions: Mission[]) {
+  const waitingMissions = missions.filter((mission) => mission.status === "pending");
+  const isAssigned = (mission: Mission) => Boolean(mission.assignedMemberId || mission.assignedTo.trim());
+  return {
+    all: missions.length,
+    in_progress: missions.filter((mission) => mission.status === "in_progress").length,
+    pending: waitingMissions.length,
+    pending_assigned: waitingMissions.filter(isAssigned).length,
+    pending_unassigned: waitingMissions.filter((mission) => !isAssigned(mission)).length,
+    completed: missions.filter((mission) => mission.status === "completed").length,
+  };
+}
+
 export function MissionDashboard({
   currentMember,
   alliance: initialAlliance,
@@ -228,49 +241,39 @@ export function MissionDashboard({
     onChanged?.();
   }
 
-  const counts = useMemo(() => {
-    const waitingMissions = availableMissions.filter((mission) => mission.status === "pending");
-    const isAssigned = (mission: Mission) => Boolean(mission.assignedMemberId || mission.assignedTo.trim());
-    return {
-      all: availableMissions.length,
-      in_progress: availableMissions.filter((mission) => mission.status === "in_progress").length,
-      pending: waitingMissions.length,
-      pending_assigned: waitingMissions.filter(isAssigned).length,
-      pending_unassigned: waitingMissions.filter((mission) => !isAssigned(mission)).length,
-      completed: availableMissions.filter((mission) => mission.status === "completed").length,
-    };
-  }, [availableMissions]);
+  const counts = useMemo(() => missionCounts(availableMissions), [availableMissions]);
+
+  const searchedMissions = useMemo(() => {
+    const searchText = search.trim().toLowerCase();
+    if (!searchText) return availableMissions;
+    return availableMissions.filter((mission) => {
+      const searchableText = [
+        mission.id,
+        mission.title,
+        mission.notes,
+        mission.system,
+        mission.assignedTo,
+        mission.stationOwnerName,
+        missionTypeLabels[mission.targetSpecialty],
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return searchableText.includes(searchText) || portalSearchMatches(mission.systemAddress, search);
+    });
+  }, [availableMissions, search]);
+  const tabCounts = useMemo(() => missionCounts(searchedMissions), [searchedMissions]);
 
   const visibleMissions = useMemo(() => {
     if (systemScope) return sortMissionsByPriority(sortByCreatedAtDescending(availableMissions));
     const chronological = sortByCreatedAtDescending(
-      availableMissions
-        .filter((mission) => {
-          if (filter === "all") return true;
-          const isAssigned = Boolean(mission.assignedMemberId || mission.assignedTo.trim());
-          if (filter === "pending_assigned") return mission.status === "pending" && isAssigned;
-          if (filter === "pending_unassigned") return mission.status === "pending" && !isAssigned;
-          return mission.status === filter;
-        })
-        .filter((mission) => {
-          const searchText = search.trim().toLowerCase();
-          if (!searchText) return true;
-
-          const searchableText = [
-            mission.id,
-            mission.title,
-            mission.notes,
-            mission.system,
-            mission.assignedTo,
-            mission.stationOwnerName,
-            missionTypeLabels[mission.targetSpecialty],
-          ]
-            .filter(Boolean)
-            .join(" ")
-            .toLowerCase();
-          const textMatches = searchableText.includes(searchText);
-          return textMatches || portalSearchMatches(mission.systemAddress, search);
-        }),
+      searchedMissions.filter((mission) => {
+        if (filter === "all") return true;
+        const isAssigned = Boolean(mission.assignedMemberId || mission.assignedTo.trim());
+        if (filter === "pending_assigned") return mission.status === "pending" && isAssigned;
+        if (filter === "pending_unassigned") return mission.status === "pending" && !isAssigned;
+        return mission.status === filter;
+      }),
     );
     const prioritized = sortMissionsByPriority(chronological);
     if (filter !== "all" || (canManage && !member.simpleView)) return prioritized;
@@ -283,7 +286,7 @@ export function MissionDashboard({
       .map((mission, index) => ({ mission, index }))
       .sort((first, second) => rank(first.mission) - rank(second.mission) || first.index - second.index)
       .map(({ mission }) => mission);
-  }, [availableMissions, canManage, filter, member.simpleView, search, systemScope]);
+  }, [availableMissions, canManage, filter, member.simpleView, searchedMissions, systemScope]);
 
   async function saveMission(input: MissionInput, editing: Mission | null = dialogMission) {
     const response = await fetch(editing ? `/api/missions/${editing.id}` : "/api/missions", {
@@ -506,7 +509,7 @@ export function MissionDashboard({
         detailMissionId={featuredMissionId}
         detailOrigin={detailOrigin ?? (systemScope && !featuredMissionId ? "stations" : "missions")}
         assigneeActionsOnly={Boolean(systemScope)}
-        counts={counts}
+        counts={tabCounts}
         filter={filter}
         missions={listMissions}
         currentMember={member}

@@ -82,9 +82,19 @@ describe("MemberList", () => {
   });
 
   it("filters by status and hides empty status tabs", () => {
-    renderMembers({ filter: "blocked", counts: { all: 3, pending: 0, approved: 3, blocked: 0, moderators: 0 } });
+    renderMembers({
+      members: members.map((member) =>
+        member.email === "a@example.com" ? { ...member, membershipStatus: "approved" as const } : member,
+      ),
+      filter: "blocked",
+    });
     expect(cardNames()).toEqual(["b@example.com"]);
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Approved3", "Blocked0", "All3"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Approved2", "Blocked1", "All3"]);
+  });
+
+  it("counts the status tabs over the members matching the search", () => {
+    renderMembers({ search: "comet" });
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Approved1", "All1"]);
   });
 
   it("shows a moderators tab that includes admins", () => {
