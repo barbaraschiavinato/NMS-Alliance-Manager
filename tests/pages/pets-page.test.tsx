@@ -198,6 +198,8 @@ describe("PetsPage list", () => {
     await actor.type(search, "cinder");
     expect(screen.queryByText("Fluffy")).toBeNull();
     expect(screen.getByText("Rex")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: new RegExp(t("pets.filter_all")) })).toHaveTextContent("1");
+    expect(screen.getByRole("tab", { name: new RegExp(t("pets.my_pets")) })).toHaveTextContent("0");
 
     await actor.clear(search);
     await actor.type(search, t("pets.type_frost").toLowerCase());

@@ -46,21 +46,35 @@ export function MemberList({
   onEdit: (member: ManagedMember) => void;
 }>) {
   const { t } = useLocale();
+  const searchedMembers = useMemo(
+    () =>
+      members.filter((member) =>
+        `${member.name} ${member.nmsName} ${member.email} ${member.nmsCode} ${member.specialty ? t(specialtyLabels[member.specialty]) : ""}`
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+      ),
+    [members, search, t],
+  );
+  const tabCounts = useMemo<Record<MemberFilter, number>>(
+    () => ({
+      all: searchedMembers.length,
+      pending: searchedMembers.filter((member) => member.membershipStatus === "pending").length,
+      approved: searchedMembers.filter((member) => member.membershipStatus === "approved").length,
+      blocked: searchedMembers.filter((member) => member.membershipStatus === "blocked").length,
+      moderators: searchedMembers.filter((member) => member.role === "moderator" || member.role === "admin").length,
+    }),
+    [searchedMembers],
+  );
   const visibleMembers = useMemo(
     () =>
-      members
+      searchedMembers
         .filter((member) => {
           if (filter === "all") return true;
           if (filter === "moderators") return member.role === "moderator" || member.role === "admin";
           return member.membershipStatus === filter;
         })
-        .filter((member) =>
-          `${member.name} ${member.nmsName} ${member.email} ${member.nmsCode} ${member.specialty ? t(specialtyLabels[member.specialty]) : ""}`
-            .toLowerCase()
-            .includes(search.toLowerCase()),
-        )
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [filter, members, search, t],
+    [filter, searchedMembers],
   );
   let emptyMessage = t("members.no_users_match_this_filter");
   const tabLabel = (status: MemberFilter) => {
@@ -77,11 +91,11 @@ export function MemberList({
         <Tabs
           className="member-filter-tabs"
           items={(["pending", "approved", "blocked", "moderators", "all"] as MemberFilter[])
-            .filter((status) => status === "all" || status === filter || counts[status] > 0)
+            .filter((status) => status === "all" || status === filter || tabCounts[status] > 0)
             .map((status) => ({
               key: status,
               label: tabLabel(status),
-              count: counts[status],
+              count: tabCounts[status],
               selected: filter === status,
               onSelect: () => onFilterChange(status),
             }))}

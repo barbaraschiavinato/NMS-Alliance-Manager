@@ -140,12 +140,12 @@ export function PetsPage({
       });
   }, [canChooseOwner]);
 
-  const ownPets = useMemo(() => pets.filter((pet) => pet.ownerId === member.publicId), [pets, member.publicId]);
-  const visiblePets = useMemo(() => {
+  const matchingPets = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
-    const source = (tab === "mine" ? ownPets : pets).filter((pet) => petMatchesFilters(pet, filters));
-    const filtered = query
-      ? source.filter((pet) =>
+    return pets.filter(
+      (pet) =>
+        petMatchesFilters(pet, filters) &&
+        (!query ||
           [
             pet.name,
             pet.planetName,
@@ -161,11 +161,20 @@ export function PetsPage({
           ]
             .join(" ")
             .toLocaleLowerCase()
-            .includes(query),
-        )
-      : source;
-    return [...filtered].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
-  }, [filters, ownPets, pets, search, t, tab]);
+            .includes(query)),
+    );
+  }, [filters, pets, search, t]);
+  const ownMatchingPets = useMemo(
+    () => matchingPets.filter((pet) => pet.ownerId === member.publicId),
+    [matchingPets, member.publicId],
+  );
+  const visiblePets = useMemo(
+    () =>
+      [...(tab === "mine" ? ownMatchingPets : matchingPets)].sort((left, right) =>
+        right.createdAt.localeCompare(left.createdAt),
+      ),
+    [matchingPets, ownMatchingPets, tab],
+  );
   const hasActiveFilters = hasActivePetFilters(filters);
   const updateFilter = (key: keyof PetFilterValues, value: string) =>
     setFilters((current) => ({ ...current, [key]: value }));
@@ -320,14 +329,14 @@ export function PetsPage({
                     {
                       key: "all",
                       label: t("pets.filter_all"),
-                      count: pets.length,
+                      count: matchingPets.length,
                       selected: tab === "all",
                       onSelect: () => setTab("all"),
                     },
                     {
                       key: "mine",
                       label: t("pets.my_pets"),
-                      count: ownPets.length,
+                      count: ownMatchingPets.length,
                       selected: tab === "mine",
                       onSelect: () => setTab("mine"),
                     },

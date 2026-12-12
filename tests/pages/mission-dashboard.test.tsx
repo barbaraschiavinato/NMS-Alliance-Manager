@@ -528,6 +528,28 @@ describe("MissionDashboard as a normal user", () => {
     expect(screen.getByText("Beta")).toBeInTheDocument();
   });
 
+  it("updates the status tab counters with the search text", async () => {
+    mockFetch(
+      dashboardRoutes([
+        makeMission({ id: "m-a", title: "Alpha" }),
+        makeMission({ id: "m-b", title: "Beta", status: "in_progress", assignedMemberId: explorer.publicId }),
+        makeMission({ id: "m-c", title: "Beta two", status: "in_progress", assignedMemberId: explorer.publicId }),
+      ]),
+    );
+    const { user } = renderDashboard(explorer);
+    const inProgressTab = () => screen.getByRole("tab", { name: new RegExp(t("missions.status_in_progress")) });
+
+    expect(await screen.findByText("Alpha")).toBeInTheDocument();
+    expect(inProgressTab()).toHaveTextContent("2");
+
+    await user.type(
+      screen.getByRole("textbox", { name: t("planet.search_missions_planets_users_or_mission_type") }),
+      "Beta two",
+    );
+    expect(inProgressTab()).toHaveTextContent("1");
+    expect(screen.getByRole("tab", { name: new RegExp(t("common.all")) })).toHaveTextContent("1");
+  });
+
   it("asks to complete the profile when it is incomplete", async () => {
     mockFetch(dashboardRoutes([]));
     const { user } = renderDashboard(makeMember({ nmsName: "", specialty: "explorer" }));
