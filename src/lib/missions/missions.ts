@@ -98,6 +98,57 @@ export function withCompletedAt(mission: Mission, previous?: Mission, now = new 
   return completedAt ? { ...next, completedAt } : next;
 }
 
+/** First day of the week for the weekly rankings: 0 = Sunday, 1 = Monday ... 6 = Saturday. */
+export const WEEK_START_DAY = 0;
+/** Most weeks the weekly leaderboard keeps, the current one included. */
+export const WEEKLY_BOARD_MAX_WEEKS = 12;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** 00:00 UTC of the first day of the week containing `now`. */
+export function startOfWeek(now: Date, weekStartDay = WEEK_START_DAY): Date {
+  const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() - weekStartDay + 7) % 7));
+  return day;
+}
+
+/**
+ * Starts of the weeks the leaderboard can show, newest first: from the current week back to the week of the first
+ * recorded completion, at most `maxWeeks`. Missions without completedAt do not extend the range.
+ */
+export function missionWeekStarts(
+  missions: readonly Mission[],
+  now = new Date(),
+  maxWeeks = WEEKLY_BOARD_MAX_WEEKS,
+  weekStartDay = WEEK_START_DAY,
+): Date[] {
+  const current = startOfWeek(now, weekStartDay).getTime();
+  const completions = missions
+    .filter((mission) => mission.status === "completed" && mission.completedAt)
+    .map((mission) => Date.parse(String(mission.completedAt)))
+    .filter((time) => !Number.isNaN(time));
+  const earliest =
+    completions.length > 0 ? startOfWeek(new Date(Math.min(...completions)), weekStartDay).getTime() : current;
+  const weeks = Math.min(maxWeeks, Math.max(1, Math.round((current - earliest) / WEEK_MS) + 1));
+  return Array.from({ length: weeks }, (_, index) => new Date(current - index * WEEK_MS));
+}
+
+/** Whether an ISO instant falls in the week starting at `weekStart`. A missing or invalid date never does. */
+export function isInWeek(date: string | undefined, weekStart: Date): boolean {
+  const time = date ? Date.parse(date) : Number.NaN;
+  return time >= weekStart.getTime() && time < weekStart.getTime() + WEEK_MS;
+}
+
+/** Completed missions per assignee in the week starting at `weekStart`. Missions without completedAt are skipped. */
+export function completedInWeekByMember(missions: readonly Mission[], weekStart: Date): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const mission of missions) {
+    if (mission.status !== "completed" || !mission.assignedMemberId || !isInWeek(mission.completedAt, weekStart))
+      continue;
+    counts.set(mission.assignedMemberId, (counts.get(mission.assignedMemberId) ?? 0) + 1);
+  }
+  return counts;
+}
+
 export function coveredSpecialties(specialty: MissionSpecialty): MissionSpecialty[] {
   if (specialty === "all") return ["builder", "ranger", "explorer"];
   if (specialty === "explorer_builder") return ["builder", "explorer"];

@@ -4,6 +4,8 @@ import { useState } from "react";
 import Image from "next/image";
 import {
   BuilderIcon,
+  NextPageIcon,
+  PreviousPageIcon,
   ExplorerIcon,
   RangerIcon,
   sectionIcons,
@@ -27,15 +29,34 @@ export type LeaderboardEntry = Readonly<{
   count: number;
 }>;
 
+export type LeaderboardSection = Readonly<{
+  id: string;
+  title: string;
+  /** What the score counts, shown under the title when it differs from the board's. */
+  caption?: string;
+  role?: string;
+  entries: readonly LeaderboardEntry[];
+}>;
+
 export type LeaderboardBoard = Readonly<{
   id: string;
   title: string;
   empty: string;
   role?: string;
   accent?: "planets" | "stations" | "missions" | "farms" | "pets";
+  /** Lists every entry instead of the top 10. */
+  showAll?: boolean;
+  /** Spans the whole row and shows its sections side by side, each in the colours of its role. */
+  wide?: boolean;
   entries: readonly LeaderboardEntry[];
   stats?: readonly Readonly<{ label: string; value: number }>[];
-  sections?: readonly Readonly<{ id: string; title: string; entries: readonly LeaderboardEntry[] }>[];
+  sections?: readonly LeaderboardSection[];
+  /** Carousel of weekly rankings, newest first. Each week has its own sections. */
+  weeks?: readonly Readonly<{
+    id: string;
+    start: string;
+    sections: readonly LeaderboardSection[];
+  }>[];
 }>;
 
 const BOARD_ENTRY_LIMIT = 10;
@@ -48,9 +69,124 @@ function boardIcon(board: Pick<LeaderboardBoard, "role" | "accent">): IconCompon
 }
 
 // Specialty boards always show 12 entries in total, split evenly across their tasks.
-export function entryLimit(board: Pick<LeaderboardBoard, "role" | "sections">) {
+export function entryLimit(board: Pick<LeaderboardBoard, "role" | "sections" | "showAll">) {
+  if (board.showAll) return Infinity;
   if (!board.role) return BOARD_ENTRY_LIMIT;
   return Math.floor(ROLE_BOARD_ENTRY_TOTAL / Math.max(board.sections?.length ?? 1, 1));
+}
+
+function BoardSections({
+  board,
+  sections,
+  memberId,
+}: Readonly<{ board: LeaderboardBoard; sections: readonly LeaderboardSection[]; memberId: string }>) {
+  const { t } = useLocale();
+  return (
+    <div className={board.wide ? "leaderboard-sections" : undefined}>
+      {sections.map((section) => (
+        <div
+          className={`leaderboard-section${section.role ? ` leaderboard-widget-${section.role}` : ""}`}
+          key={section.id}
+        >
+          {section.title && <h4>{t(section.title)}</h4>}
+          {section.caption && <small className="leaderboard-section-caption">{t(section.caption)}</small>}
+          {section.entries.length === 0 && <p className="messages-empty">{t(board.empty)}</p>}
+          <ol className="leaderboard-list">
+            {section.entries.slice(0, entryLimit(board)).map((entry, index) => (
+              <li
+                className={`leaderboard-row${entry.publicId === memberId ? " leaderboard-row-me" : ""}${index < 3 ? ` leaderboard-row-top-${index + 1}` : ""}`}
+                key={entry.publicId}
+              >
+                <span aria-label={t("leaderboard.rank")} className="leaderboard-rank">
+                  {index + 1}
+                </span>
+                {entry.image ? (
+                  <Image alt="" className="leaderboard-avatar" height={32} src={entry.image} unoptimized width={32} />
+                ) : (
+                  <span className="leaderboard-avatar" />
+                )}
+                <span className="leaderboard-name">{entry.name}</span>
+                {entry.specialty && !section.role && (
+                  <span className={`badge badge--specialty badge--specialty-${entry.specialty} leaderboard-badge`}>
+                    <span className="leaderboard-badge-label">{t(`common.${entry.specialty}`)}</span>
+                    <span aria-label={t(`common.${entry.specialty}`)} className="leaderboard-badge-icon" role="img">
+                      {entry.specialty === "ranger" ? (
+                        <RangerIcon size={14} />
+                      ) : entry.specialty === "builder" ? (
+                        <BuilderIcon size={14} />
+                      ) : (
+                        <ExplorerIcon size={14} />
+                      )}
+                    </span>
+                  </span>
+                )}
+                <span
+                  aria-label={t(section.caption || section.title || board.title)}
+                  className="leaderboard-score"
+                  title={t(section.caption || section.title || board.title)}
+                >
+                  {entry.count}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// "14 Dec – 20 Dec 2026": the week starts at 00:00 UTC and lasts seven days.
+function weekRange(start: string, locale: string) {
+  const first = new Date(start);
+  const last = new Date(first.getTime() + 6 * 24 * 60 * 60 * 1000);
+  const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" });
+  const full = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  return `${day.format(first)} – ${full.format(last)}`;
+}
+
+// Weeks are newest first: the first one is the current week and the arrows walk back to the older ones.
+function WeeklyBoard({
+  board,
+  weeks,
+  memberId,
+}: Readonly<{ board: LeaderboardBoard; weeks: NonNullable<LeaderboardBoard["weeks"]>; memberId: string }>) {
+  const { t, locale } = useLocale();
+  const [index, setIndex] = useState(0);
+  const week = weeks[Math.min(index, weeks.length - 1)];
+  return (
+    <>
+      <nav aria-label={t("leaderboard.weeks")} className="leaderboard-week-nav">
+        {weeks.length > 1 && (
+          <button
+            aria-label={t("leaderboard.previous_week")}
+            className="pagination-button"
+            disabled={index >= weeks.length - 1}
+            onClick={() => setIndex(index + 1)}
+            type="button"
+          >
+            <PreviousPageIcon aria-hidden="true" size={16} />
+          </button>
+        )}
+        <span aria-live="polite" className="leaderboard-week-label">
+          {weekRange(week.start, locale)}
+          {index === 0 && <small>{t("leaderboard.current_week")}</small>}
+        </span>
+        {weeks.length > 1 && (
+          <button
+            aria-label={t("leaderboard.next_week")}
+            className="pagination-button"
+            disabled={index === 0}
+            onClick={() => setIndex(index - 1)}
+            type="button"
+          >
+            <NextPageIcon aria-hidden="true" size={16} />
+          </button>
+        )}
+      </nav>
+      <BoardSections board={board} memberId={memberId} sections={week.sections} />
+    </>
+  );
 }
 
 export function LeaderboardPage({
@@ -104,7 +240,7 @@ export function LeaderboardPage({
                 const BoardIcon = boardIcon(board);
                 return (
                   <section
-                    className={`leaderboard-widget${board.role ? ` leaderboard-widget-${board.role}` : ""}${board.accent ? ` leaderboard-widget-${board.accent}` : ""}`}
+                    className={`leaderboard-widget${board.role ? ` leaderboard-widget-${board.role}` : ""}${board.accent ? ` leaderboard-widget-${board.accent}` : ""}${board.wide ? " leaderboard-widget-wide" : ""}`}
                     key={board.id}
                   >
                     <h3>
@@ -121,65 +257,17 @@ export function LeaderboardPage({
                         ))}
                       </dl>
                     )}
-                    {!board.stats &&
-                      (board.sections ?? [{ id: board.id, title: "", entries: board.entries }]).map((section) => (
-                        <div className="leaderboard-section" key={section.id}>
-                          {section.title && <h4>{t(section.title)}</h4>}
-                          {section.entries.length === 0 && <p className="messages-empty">{t(board.empty)}</p>}
-                          <ol className="leaderboard-list">
-                            {section.entries.slice(0, entryLimit(board)).map((entry, index) => (
-                              <li
-                                className={`leaderboard-row${entry.publicId === member.publicId ? " leaderboard-row-me" : ""}${index < 3 ? ` leaderboard-row-top-${index + 1}` : ""}`}
-                                key={entry.publicId}
-                              >
-                                <span aria-label={t("leaderboard.rank")} className="leaderboard-rank">
-                                  {index + 1}
-                                </span>
-                                {entry.image ? (
-                                  <Image
-                                    alt=""
-                                    className="leaderboard-avatar"
-                                    height={32}
-                                    src={entry.image}
-                                    unoptimized
-                                    width={32}
-                                  />
-                                ) : (
-                                  <span className="leaderboard-avatar" />
-                                )}
-                                <span className="leaderboard-name">{entry.name}</span>
-                                {entry.specialty && (
-                                  <span
-                                    className={`badge badge--specialty badge--specialty-${entry.specialty} leaderboard-badge`}
-                                  >
-                                    <span className="leaderboard-badge-label">{t(`common.${entry.specialty}`)}</span>
-                                    <span
-                                      aria-label={t(`common.${entry.specialty}`)}
-                                      className="leaderboard-badge-icon"
-                                      role="img"
-                                    >
-                                      {entry.specialty === "ranger" ? (
-                                        <RangerIcon size={14} />
-                                      ) : entry.specialty === "builder" ? (
-                                        <BuilderIcon size={14} />
-                                      ) : (
-                                        <ExplorerIcon size={14} />
-                                      )}
-                                    </span>
-                                  </span>
-                                )}
-                                <span
-                                  aria-label={t(section.title || board.title)}
-                                  className="leaderboard-score"
-                                  title={t(section.title || board.title)}
-                                >
-                                  {entry.count}
-                                </span>
-                              </li>
-                            ))}
-                          </ol>
-                        </div>
-                      ))}
+                    {board.weeks ? (
+                      <WeeklyBoard board={board} memberId={member.publicId} weeks={board.weeks} />
+                    ) : (
+                      !board.stats && (
+                        <BoardSections
+                          board={board}
+                          memberId={member.publicId}
+                          sections={board.sections ?? [{ id: board.id, title: "", entries: board.entries }]}
+                        />
+                      )
+                    )}
                   </section>
                 );
               })}

@@ -134,6 +134,16 @@ export function applicableSystemStatuses(statuses: readonly MissionSystemStatus[
   return missionSystemStatuses.filter((status) => systemStatusCoveredBy(status, statuses) === null);
 }
 
+/**
+ * Whether every Ranger task that still applies to the system is checked. A scan the Explorer already covers is not
+ * asked of the Ranger, so it does not count as missing.
+ */
+export function systemRangerTasksComplete(statuses: readonly MissionSystemStatus[]): boolean {
+  return applicableSystemStatuses(statuses)
+    .filter((status) => missionSystemStatusRoles[status] === "ranger")
+    .every((status) => statuses.includes(status));
+}
+
 export const systemProgressCap = 80;
 
 export function systemProgressFloor(statuses: readonly MissionSystemStatus[], specialty: string) {

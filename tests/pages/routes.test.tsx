@@ -1574,6 +1574,101 @@ describe("leaderboard route", () => {
     expect(props(element)).toMatchObject({ stationCount: 1, offlineCount: undefined });
   });
 
+  it("splits the weekly board by specialty and keeps the previous weeks, newest first", async () => {
+    const now = new Date();
+    const lastWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    vi.mocked(readMissions).mockResolvedValue([
+      makeMission({ id: "w1", status: "completed", assignedMemberId: id.user, completedAt: now.toISOString() }),
+      makeMission({ id: "w2", status: "completed", assignedMemberId: id.user, completedAt: now.toISOString() }),
+      makeMission({ id: "w3", status: "completed", assignedMemberId: id.builder, completedAt: lastWeek.toISOString() }),
+      makeMission({ id: "w4", status: "completed", assignedMemberId: id.builder }),
+      makeMission({
+        id: "w5",
+        status: "completed",
+        assignedMemberId: "00000000-0000-4000-8000-000000000009",
+        completedAt: now.toISOString(),
+      }),
+    ]);
+    const rangerDone = ["station_claimed", "system_scanned", "renamed", "system_data_uploaded"] as const;
+    vi.mocked(readPlanetSystemStatuses).mockResolvedValue({
+      "0:1234567890A1": [...rangerDone],
+      // The Explorer's scan covers the two Ranger scan tasks.
+      "0:1234567890A2": ["station_claimed", "mapped", "renamed"],
+      "0:1234567890A3": [...rangerDone],
+      "0:1234567890A4": [...rangerDone],
+      "0:1234567890A5": [...rangerDone],
+      // Discovered this week but not finished: it does not count yet.
+      "0:1234567890A6": ["station_claimed", "system_scanned", "renamed"],
+    });
+    vi.mocked(readAlmanacCache).mockResolvedValue(() => null);
+    // Rangers are ranked by the stations they discovered and finished in the week, never by missions.
+    const ranger = makeMember({
+      publicId: "00000000-0000-4000-8000-000000000009",
+      email: "ranger@example.com",
+      name: "Ranger",
+      specialty: "ranger",
+    });
+    seedMembers([admin, moderator, user, builder, plainUser, pending, blocked, offline, ranger]);
+    const station = (portal: string, ownerId: string, createdAt?: string): OwnedStationPortal => ({
+      portal,
+      galaxy: 0,
+      ownerId,
+      ...(createdAt ? { createdAt } : {}),
+    });
+    vi.mocked(readAllStationPortals).mockResolvedValue([
+      station("1234567890A1", ranger.publicId, now.toISOString()),
+      station("1234567890A2", ranger.publicId, now.toISOString()),
+      station("1234567890A3", ranger.publicId, lastWeek.toISOString()),
+      station("1234567890A4", ranger.publicId),
+      station("1234567890A5", id.builder, now.toISOString()),
+      station("1234567890A6", ranger.publicId, now.toISOString()),
+      station("1234567890A7", ranger.publicId, now.toISOString()),
+    ]);
+    signIn(user);
+    const boards = props(await LeaderboardRoute()).boards as LeaderboardBoard[];
+    // The weekly board comes first, before the alliance statistics.
+    expect(boards[0].id).toBe("missions_week");
+    const board = boards[0];
+    expect(board).toMatchObject({
+      title: "leaderboard.board_missions_week",
+      accent: "missions",
+      showAll: true,
+      wide: true,
+    });
+    expect(board.weeks).toHaveLength(2);
+    const [current, previous] = board.weeks!;
+    expect(Date.parse(current.start)).toBeGreaterThan(Date.parse(previous.start));
+    expect(current.sections.map((section) => [section.id, section.role])).toEqual([
+      ["ranger", "ranger"],
+      ["builder", "builder"],
+      ["explorer", "explorer"],
+    ]);
+    const section = (week: typeof current, role: string) => week.sections.find((item) => item.id === role)!;
+    expect(section(current, "ranger").entries.map((entry) => [entry.publicId, entry.count])).toEqual([
+      [ranger.publicId, 2],
+    ]);
+    expect(section(previous, "ranger").entries.map((entry) => [entry.publicId, entry.count])).toEqual([
+      [ranger.publicId, 1],
+    ]);
+    expect(section(current, "ranger")).toMatchObject({ caption: "leaderboard.count_stations_complete" });
+    expect(section(current, "builder")).toMatchObject({ caption: "leaderboard.count_missions" });
+    expect(section(current, "builder").entries.map((entry) => [entry.publicId, entry.count])).toEqual([
+      [id.builder, 0],
+    ]);
+    expect(section(previous, "builder").entries.map((entry) => [entry.publicId, entry.count])).toEqual([
+      [id.builder, 1],
+    ]);
+    // Approved members only, offline profiles included, each in the box of their specialty.
+    const explorers = section(current, "explorer").entries;
+    expect(explorers[0]).toMatchObject({ publicId: id.user, count: 2 });
+    expect(explorers.slice(1).every((entry) => entry.count === 0)).toBe(true);
+    const listed = current.sections.flatMap((item) => item.entries.map((entry) => entry.publicId));
+    expect(listed).toContain(id.offline);
+    expect(listed).not.toContain(id.plain);
+    expect(listed).not.toContain(id.pending);
+    expect(listed).not.toContain(id.blocked);
+  });
+
   it("ranks members by the planets they visited, counting only approved members", async () => {
     vi.mocked(readMissions).mockResolvedValue([]);
     vi.mocked(readPlanetSystemStatuses).mockResolvedValue({});

@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   canViewMission,
+  completedInWeekByMember,
   coveredSpecialties,
   decodePortalAddress,
   isDifferentPlanetInSameSystem,
   isMissionInput,
   isMissionPriority,
+  isInWeek,
   isMissionStatus,
+  missionWeekStarts,
   normalizeMissionPriority,
   normalizeMissionStatus,
   portalSearchMatches,
   sortMissionsByPriority,
+  startOfWeek,
+  WEEK_START_DAY,
   specialtyAlreadyCovered,
   type Mission,
   type MissionViewer,
@@ -337,5 +342,84 @@ describe("isMissionInput", () => {
     ["derived systemStatus", { systemStatus: [] }],
   ])("rejects %s", (_label, overrides) => {
     expect(isMissionInput(validInput(overrides))).toBe(false);
+  });
+});
+
+describe("weekly completions", () => {
+  // Wednesday 2026-12-16: with Monday as first day the week started on the 14th, 00:00 UTC. The tests pass the
+  // first day explicitly, so they do not depend on WEEK_START_DAY.
+  const now = new Date("2026-12-16T12:00:00.000Z");
+  const done = (id: string, assignedMemberId: string | undefined, completedAt: string | undefined) =>
+    makeMission({ id, status: "completed", assignedMemberId, completedAt });
+
+  it.each([
+    ["2026-12-16T12:00:00.000Z", 1, "2026-12-14T00:00:00.000Z"],
+    ["2026-12-14T00:00:00.000Z", 1, "2026-12-14T00:00:00.000Z"],
+    ["2026-12-20T23:59:59.000Z", 1, "2026-12-14T00:00:00.000Z"],
+    ["2026-12-21T00:00:00.000Z", 1, "2026-12-21T00:00:00.000Z"],
+    ["2026-12-16T12:00:00.000Z", 0, "2026-12-13T00:00:00.000Z"],
+    ["2026-12-13T08:00:00.000Z", 0, "2026-12-13T00:00:00.000Z"],
+    ["2026-12-16T12:00:00.000Z", 3, "2026-12-16T00:00:00.000Z"],
+    ["2026-12-15T12:00:00.000Z", 3, "2026-12-09T00:00:00.000Z"],
+  ])("starts the week of %s with day %i on %s", (date, weekStartDay, start) => {
+    expect(startOfWeek(new Date(date), weekStartDay).toISOString()).toBe(start);
+  });
+
+  it("starts weeks on Sunday by default", () => {
+    expect(WEEK_START_DAY).toBe(0);
+    expect(startOfWeek(now)).toEqual(startOfWeek(now, WEEK_START_DAY));
+  });
+
+  it("counts completed missions of the given week per assignee", () => {
+    const weekStart = startOfWeek(now, 1);
+    const counts = completedInWeekByMember(
+      [
+        done("a", "u1", "2026-12-14T00:00:00.000Z"),
+        done("b", "u1", "2026-12-15T09:00:00.000Z"),
+        done("c", "u2", "2026-12-13T23:59:59.000Z"),
+        done("late", "u2", "2026-12-21T00:00:00.000Z"),
+        done("d", "u3", undefined),
+        done("e", undefined, "2026-12-15T09:00:00.000Z"),
+        makeMission({
+          id: "f",
+          status: "in_progress",
+          assignedMemberId: "u1",
+          completedAt: "2026-12-15T09:00:00.000Z",
+        }),
+      ],
+      weekStart,
+    );
+    expect([...counts]).toEqual([["u1", 2]]);
+    const previous = completedInWeekByMember(
+      [done("c", "u2", "2026-12-13T23:59:59.000Z")],
+      new Date("2026-12-07T00:00:00.000Z"),
+    );
+    expect([...previous]).toEqual([["u2", 1]]);
+  });
+
+  it.each([
+    ["2026-12-14T00:00:00.000Z", true],
+    ["2026-12-20T23:59:59.999Z", true],
+    ["2026-12-13T23:59:59.999Z", false],
+    ["2026-12-21T00:00:00.000Z", false],
+    ["not a date", false],
+    [undefined, false],
+  ])("tells whether %s falls in the week of 14 December", (date, expected) => {
+    expect(isInWeek(date, new Date("2026-12-14T00:00:00.000Z"))).toBe(expected);
+  });
+
+  it("lists the weeks from the current one back to the first recorded completion", () => {
+    const weeks = (missions: Mission[], maxWeeks?: number) =>
+      missionWeekStarts(missions, now, maxWeeks, 1).map((week) => week.toISOString());
+    expect(weeks([])).toEqual(["2026-12-14T00:00:00.000Z"]);
+    expect(weeks([done("no-date", "u1", undefined)])).toEqual(["2026-12-14T00:00:00.000Z"]);
+    expect(weeks([done("a", "u1", "2026-12-15T09:00:00.000Z")])).toEqual(["2026-12-14T00:00:00.000Z"]);
+    expect(weeks([done("a", "u1", "2026-12-02T09:00:00.000Z"), done("b", "u2", "2026-12-10T09:00:00.000Z")])).toEqual([
+      "2026-12-14T00:00:00.000Z",
+      "2026-12-07T00:00:00.000Z",
+      "2026-11-30T00:00:00.000Z",
+    ]);
+    expect(weeks([done("old", "u1", "2020-01-01T00:00:00.000Z")], 4)).toHaveLength(4);
+    expect(weeks([done("future", "u1", "2027-06-01T00:00:00.000Z")])).toEqual(["2026-12-14T00:00:00.000Z"]);
   });
 });

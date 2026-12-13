@@ -140,6 +140,148 @@ describe("LeaderboardPage", () => {
     expect(within(ranger).getAllByRole("img", { name: t("common.ranger") }).length).toBeGreaterThan(0);
   });
 
+  it("shows every entry of a board that lists everyone", () => {
+    mockFetch({});
+    const board: LeaderboardBoard = {
+      id: "missions_week",
+      title: "leaderboard.board_missions_week",
+      empty: "leaderboard.empty_missions",
+      accent: "missions",
+      showAll: true,
+      entries: Array.from({ length: 15 }, (_, index) => entry(index)),
+    };
+    expect(entryLimit(board)).toBe(Infinity);
+    renderPage(
+      <LeaderboardPage
+        alliance={defaultAlliance}
+        boards={[board]}
+        currentMember={me}
+        missionCount={0}
+        stationCount={0}
+      />,
+    );
+    const section = screen.getByRole("heading", { name: t(board.title), level: 3 }).closest("section")!;
+    expect(within(section).getAllByRole("listitem")).toHaveLength(15);
+  });
+
+  describe("weekly carousel", () => {
+    const sections = (count: number) => [
+      {
+        id: "ranger",
+        title: "common.ranger",
+        caption: "leaderboard.count_stations_complete",
+        role: "ranger",
+        entries: [],
+      },
+      {
+        id: "builder",
+        title: "common.builder",
+        role: "builder",
+        entries: Array.from({ length: count }, (_, index) => entry(index, "builder")),
+      },
+      { id: "explorer", title: "common.explorer", role: "explorer", entries: [entry(30, "explorer")] },
+    ];
+    const weekBoard = (weekCount = 3): LeaderboardBoard => ({
+      id: "missions_week",
+      title: "leaderboard.board_missions_week",
+      empty: "leaderboard.empty_week_role",
+      accent: "missions",
+      showAll: true,
+      wide: true,
+      entries: [],
+      weeks: Array.from({ length: weekCount }, (_, index) => ({
+        id: `week-${index}`,
+        // 2026-12-14 is a Monday; each earlier week starts seven days before.
+        start: new Date(Date.UTC(2026, 11, 14 - index * 7)).toISOString(),
+        sections: sections(index + 1),
+      })),
+    });
+    const renderWeeks = (board: LeaderboardBoard) =>
+      renderPage(
+        <LeaderboardPage
+          alliance={defaultAlliance}
+          boards={[board]}
+          currentMember={me}
+          missionCount={0}
+          stationCount={0}
+        />,
+      );
+    const widget = () =>
+      screen.getByRole("heading", { name: t("leaderboard.board_missions_week"), level: 3 }).closest("section")!;
+
+    it("shows the current week with the sections side by side and no repeated specialty badge", () => {
+      mockFetch({});
+      renderWeeks(weekBoard());
+      expect(widget()).toHaveClass("leaderboard-widget-wide");
+      expect(widget().querySelector(".leaderboard-sections")).not.toBeNull();
+      const box = (role: string) =>
+        within(widget())
+          .getByRole("heading", { name: t(`common.${role}`) })
+          .closest("div")!;
+      expect(box("ranger")).toHaveClass("leaderboard-widget-ranger");
+      expect(within(box("ranger")).getByText(t("leaderboard.empty_week_role"))).toBeInTheDocument();
+      expect(within(box("builder")).getAllByRole("listitem")).toHaveLength(1);
+      expect(within(box("explorer")).getAllByRole("listitem")).toHaveLength(1);
+      expect(widget().querySelector(".leaderboard-badge")).toBeNull();
+      expect(within(box("ranger")).getByText(t("leaderboard.count_stations_complete"))).toBeInTheDocument();
+      expect(within(widget()).getByText("Dec 14 – Dec 20, 2026")).toBeInTheDocument();
+      expect(within(widget()).getByText(t("leaderboard.current_week"))).toBeInTheDocument();
+    });
+
+    it("walks back to the previous weeks and forward again, disabling the arrows at the ends", async () => {
+      mockFetch({});
+      const { user } = renderWeeks(weekBoard());
+      const older = () => within(widget()).getByRole("button", { name: t("leaderboard.previous_week") });
+      const newer = () => within(widget()).getByRole("button", { name: t("leaderboard.next_week") });
+      const builders = () =>
+        within(
+          within(widget())
+            .getByRole("heading", { name: t("common.builder") })
+            .closest("div")!,
+        ).getAllByRole("listitem");
+      expect(newer()).toBeDisabled();
+      expect(builders()).toHaveLength(1);
+
+      await user.click(older());
+      expect(within(widget()).getByText("Dec 7 – Dec 13, 2026")).toBeInTheDocument();
+      expect(within(widget()).queryByText(t("leaderboard.current_week"))).toBeNull();
+      expect(builders()).toHaveLength(2);
+
+      await user.click(older());
+      expect(within(widget()).getByText("Nov 30 – Dec 6, 2026")).toBeInTheDocument();
+      expect(builders()).toHaveLength(3);
+      expect(older()).toBeDisabled();
+
+      await user.click(newer());
+      await user.click(newer());
+      expect(within(widget()).getByText(t("leaderboard.current_week"))).toBeInTheDocument();
+      expect(newer()).toBeDisabled();
+    });
+
+    it("writes the week range and the labels in Italian", () => {
+      mockFetch({});
+      renderPage(
+        <LeaderboardPage
+          alliance={defaultAlliance}
+          boards={[weekBoard()]}
+          currentMember={me}
+          missionCount={0}
+          stationCount={0}
+        />,
+        { locale: "it" },
+      );
+      expect(screen.getByText("14 dic – 20 dic 2026")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: t("leaderboard.previous_week", undefined, "it") })).toBeInTheDocument();
+    });
+
+    it("has no arrows when there is a single week", () => {
+      mockFetch({});
+      renderWeeks(weekBoard(1));
+      expect(within(widget()).queryByRole("button")).toBeNull();
+      expect(within(widget()).getByText("Dec 14 – Dec 20, 2026")).toBeInTheDocument();
+    });
+  });
+
   it.each([
     ["stations", "leaderboard.board_stations", "leaderboard.empty_stations"],
     ["missions", "leaderboard.board_missions", "leaderboard.empty_missions"],

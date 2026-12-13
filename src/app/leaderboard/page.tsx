@@ -8,11 +8,13 @@ import { readAccessData } from "@/lib/members/access-store";
 import { readMissions } from "@/lib/missions/store";
 import { readFarms } from "@/lib/farms/farms-store";
 import { readPets } from "@/lib/pets/pets-store";
-import { coveredSpecialties } from "@/lib/missions/missions";
+import { completedInWeekByMember, coveredSpecialties, isInWeek, missionWeekStarts } from "@/lib/missions/missions";
 import {
   applicableSystemStatuses,
   missionSystemStatuses,
   missionSystemStatusRoles,
+  planetSystemStatusKey,
+  systemRangerTasksComplete,
 } from "@/lib/planets/planet-system-status";
 import { readPlanetSystemStatusAuthors, readPlanetSystemStatuses } from "@/lib/planets/planet-system-status-store";
 import { readPlanetVisitCounts } from "@/lib/planets/planet-visits-store";
@@ -121,6 +123,11 @@ export default async function LeaderboardRoute() {
         count: counts.get(candidate.publicId) ?? 0,
       }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  // Every approved member is listed, also with zero, in the box of their specialty, for each week that can be shown.
+  const approvedIds = accessData.members
+    .filter((candidate) => candidate.membershipStatus === "approved")
+    .map((candidate) => candidate.publicId);
+  const memberSpecialtyById = new Map(accessData.members.map((candidate) => [candidate.publicId, candidate.specialty]));
   let visitedByMember = new Map<string, number>();
   try {
     visitedByMember = await readPlanetVisitCounts();
@@ -175,7 +182,49 @@ export default async function LeaderboardRoute() {
     }),
   );
   const planetCount = planetCounts.reduce((total, count) => total + count, 0);
+  const completedStations = allStations.filter((station) =>
+    systemRangerTasksComplete(planetStatuses[planetSystemStatusKey(station.portal, station.galaxy)] ?? []),
+  );
+  const weeks = missionWeekStarts(missions).map((start) => {
+    const completed = completedInWeekByMember(missions, start);
+    // Rangers are ranked by the stations they discovered that week and finished: all their tasks are checked.
+    const discovered = new Map<string, number>();
+    for (const station of completedStations) {
+      if (isInWeek(station.createdAt, start))
+        discovered.set(station.ownerId, (discovered.get(station.ownerId) ?? 0) + 1);
+    }
+    return {
+      id: start.toISOString(),
+      start: start.toISOString(),
+      sections: (["ranger", "builder", "explorer"] as const).map((role) => {
+        const counts = role === "ranger" ? discovered : completed;
+        return {
+          id: role,
+          title: `common.${role}`,
+          caption: role === "ranger" ? "leaderboard.count_stations_complete" : "leaderboard.count_missions",
+          role,
+          entries: buildEntries(
+            new Map(
+              approvedIds
+                .filter((memberId) => memberSpecialtyById.get(memberId) === role)
+                .map((memberId) => [memberId, counts.get(memberId) ?? 0]),
+            ),
+          ),
+        };
+      }),
+    };
+  });
   const boards: LeaderboardBoard[] = [
+    {
+      id: "missions_week",
+      title: "leaderboard.board_missions_week",
+      empty: "leaderboard.empty_week_role",
+      accent: "missions" as const,
+      showAll: true,
+      wide: true,
+      entries: [],
+      weeks,
+    },
     {
       id: "alliance_stats",
       title: "leaderboard.board_alliance",
