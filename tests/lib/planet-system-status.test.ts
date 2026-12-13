@@ -11,6 +11,7 @@ import {
   planetSystemStatusKey,
   systemProgressCap,
   systemProgressFloor,
+  systemRangerTasksComplete,
   systemStatusCoveredBy,
   systemStatusLockedBy,
 } from "@/lib/planets/planet-system-status";
@@ -61,6 +62,23 @@ describe("isMissionSystemStatus", () => {
     expect(isMissionSystemStatus("mapped")).toBe(true);
     expect(isMissionSystemStatus("Mapped")).toBe(false);
     expect(isMissionSystemStatus(null)).toBe(false);
+  });
+});
+
+describe("systemRangerTasksComplete", () => {
+  it.each([
+    [[], false],
+    [["station_claimed", "system_scanned", "renamed"], false],
+    [["station_claimed", "system_scanned", "renamed", "system_data_uploaded"], true],
+    // Explorer tasks are not the Ranger's.
+    [["station_claimed", "system_scanned", "renamed", "system_data_uploaded", "buildings_built"], true],
+    [["system_scanned", "renamed", "system_data_uploaded"], false],
+    // A scan the Explorer already covers is not asked of the Ranger.
+    [["station_claimed", "renamed", "mapped"], true],
+    [["station_claimed", "mapped"], false],
+    [["mapped"], false],
+  ] as const)("is decided by the Ranger tasks that apply for %j: %s", (statuses, expected) => {
+    expect(systemRangerTasksComplete(statuses)).toBe(expected);
   });
 });
 
