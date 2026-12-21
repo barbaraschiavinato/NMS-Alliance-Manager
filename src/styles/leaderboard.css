@@ -7,7 +7,12 @@
 .leaderboard-row-top-3 .leaderboard-rank { color: #d9925b; }
 .leaderboard-avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; background: #252d30; object-fit: cover; }
 .leaderboard-name { min-width: 0; flex: 1; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.leaderboard-name strong { font-weight: inherit; }
+.leaderboard-name .member-profile-link { display: block; max-width: 100%; overflow: hidden; text-align: left; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.leaderboard-name .member-profile-link:hover, .leaderboard-name .member-profile-link:focus-visible { text-decoration: underline; }
+.leaderboard-name .member-profile-link:focus-visible { outline-offset: -2px; }
 .leaderboard-score { min-width: 32px; color: var(--lime); font-size: 18px; font-weight: 700; text-align: right; }
+.leaderboard-score-open { color: var(--muted); font-size: .7em; font-weight: 600; white-space: nowrap; }
 .leaderboard-widgets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .leaderboard-widget { min-width: 0; padding: 14px; border: 1px solid #394548; border-radius: 4px; background: #12181a; }
 .leaderboard-widget h3 { margin: 0 0 12px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
@@ -141,3 +146,7 @@
 .leaderboard-week-label { display: flex; flex-direction: column; align-items: center; min-width: 190px; font-weight: 600; text-align: center; }
 .leaderboard-week-label small { color: var(--accent-missions); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .leaderboard-section-caption { display: block; margin: -4px 0 8px; color: #9aa4a6; font-size: 11px; }
+.leaderboard-score-link { text-decoration: none; cursor: pointer; }
+.leaderboard-score-link:hover, .leaderboard-score-link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.leaderboard-member h1 { margin: 12px 0 2px; font-size: 22px; }
+.leaderboard-member-week { margin: 0 0 8px; color: var(--muted); }

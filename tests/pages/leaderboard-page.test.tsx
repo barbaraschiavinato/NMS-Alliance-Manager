@@ -277,7 +277,8 @@ describe("LeaderboardPage", () => {
     it("has no arrows when there is a single week", () => {
       mockFetch({});
       renderWeeks(weekBoard(1));
-      expect(within(widget()).queryByRole("button")).toBeNull();
+      for (const name of [t("leaderboard.previous_week"), t("leaderboard.next_week")])
+        expect(within(widget()).queryByRole("button", { name })).toBeNull();
       expect(within(widget()).getByText("Dec 14 – Dec 20, 2026")).toBeInTheDocument();
     });
   });
@@ -335,6 +336,91 @@ describe("LeaderboardPage", () => {
     expect(within(board).getAllByRole("listitem")).toHaveLength(2);
     expect(within(board).getAllByLabelText(t("leaderboard.board_planets_visited"))[0]).toHaveTextContent("20");
     expect(within(empty).getByText(t("leaderboard.empty_planets_visited"))).toBeInTheDocument();
+  });
+
+  it("opens the read-only profile of a ranked member", async () => {
+    mockFetch({
+      "GET /api/members": {
+        publicId: "p1",
+        name: "Pilot account",
+        image: "",
+        nmsName: "Pilot 1",
+        platforms: [],
+        specialty: "explorer",
+      },
+    });
+    const { user } = renderPage(
+      <LeaderboardPage
+        alliance={defaultAlliance}
+        boards={boards}
+        currentMember={me}
+        missionCount={0}
+        stationCount={0}
+      />,
+    );
+    const stations = screen.getByRole("heading", { name: t("leaderboard.board_stations") }).closest("section")!;
+    await user.click(within(stations).getByRole("button", { name: "Pilot 1" }));
+    const dialog = screen.getByRole("dialog", { name: t("profile.nms_profile") });
+    expect(await within(dialog).findByText("Pilot account")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: t("profile.leave_a_message") })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: t("common.close") }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows the open work in brackets, hiding zero", () => {
+    mockFetch({});
+    renderPage(
+      <LeaderboardPage
+        alliance={defaultAlliance}
+        boards={[
+          {
+            ...boards[1],
+            entries: [
+              { ...entry(0), open: 2 },
+              { ...entry(1), open: 0 },
+            ],
+          },
+        ]}
+        currentMember={me}
+        missionCount={0}
+        stationCount={0}
+      />,
+    );
+    const [first, second] = screen.getAllByLabelText(t("leaderboard.board_stations"));
+    expect(first).toHaveTextContent("20 (2)");
+    expect(second).toHaveTextContent(/^19$/);
+  });
+
+  it("links each weekly score with work to the member's week, opening on the requested one", () => {
+    mockFetch({});
+    renderPage(
+      <LeaderboardPage
+        alliance={defaultAlliance}
+        boards={[
+          {
+            id: "missions_week",
+            title: "leaderboard.board_missions_week",
+            empty: "leaderboard.empty_week_role",
+            wide: true,
+            entries: [],
+            weeks: ["2026-12-20", "2026-12-13"].map((day) => ({
+              id: day,
+              start: `${day}T00:00:00.000Z`,
+              sections: [{ id: "builder", title: "common.builder", entries: [entry(1), { ...entry(2), count: 0 }] }],
+            })),
+          },
+        ]}
+        currentMember={me}
+        initialWeek="2026-12-13"
+        missionCount={0}
+        stationCount={0}
+      />,
+    );
+    expect(screen.getByRole("link", { name: t("leaderboard.open_member_work", { name: "Pilot 1" }) })).toHaveAttribute(
+      "href",
+      "/leaderboard/p1?week=2026-12-13",
+    );
+    expect(screen.queryByRole("link", { name: t("leaderboard.open_member_work", { name: "Pilot 2" }) })).toBeNull();
   });
 
   it("opens the own profile panel", async () => {

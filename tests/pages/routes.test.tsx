@@ -5,6 +5,8 @@ import HelpRequestsRoute from "@/app/help-requests/page";
 import TaxiRoute from "@/app/taxi/page";
 import RootLayout, { generateMetadata } from "@/app/layout";
 import LeaderboardRoute from "@/app/leaderboard/page";
+import MemberWeekRoute from "@/app/leaderboard/[memberId]/page";
+import { MemberWeekPage } from "@/components/pages/member-week-page";
 import FarmsRoute from "@/app/farms/page";
 import FarmDetailRoute from "@/app/farms/[id]/page";
 import PetsRoute from "@/app/pets/page";
@@ -51,7 +53,7 @@ import { readPlanetSystemStatusAuthors, readPlanetSystemStatuses } from "@/lib/p
 import * as visitsStore from "@/lib/planets/planet-visits-store";
 import * as farmsStore from "@/lib/farms/farms-store";
 import * as petsStore from "@/lib/pets/pets-store";
-import { readAlmanacCache, readAlmanacResponse } from "@/lib/almanac/almanac-store";
+import { readAlmanacCache, readAlmanacResponse, readAlmanacResponses } from "@/lib/almanac/almanac-store";
 import { signInAs } from "../helpers/auth";
 import { defaultAlliance, makeMember, seedMembers, writeDataFile } from "../helpers/members";
 import { makeMission } from "./helpers";
@@ -74,6 +76,7 @@ vi.mock("@/lib/planets/planet-system-status-store", () => ({
 vi.mock("@/lib/almanac/almanac-store", () => ({
   readAlmanacCache: vi.fn(async () => () => null),
   readAlmanacResponse: vi.fn(async () => null),
+  readAlmanacResponses: vi.fn(async () => ({})),
 }));
 vi.mock("@/lib/almanac/almanac-lookup", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/almanac/almanac-lookup")>()),
@@ -1588,6 +1591,9 @@ describe("leaderboard route", () => {
         assignedMemberId: "00000000-0000-4000-8000-000000000009",
         completedAt: now.toISOString(),
       }),
+      makeMission({ id: "w6", status: "in_progress", assignedMemberId: id.builder }),
+      // Claimed but not started: it is not in progress.
+      makeMission({ id: "w7", status: "pending", assignedMemberId: id.builder }),
     ]);
     const rangerDone = ["station_claimed", "system_scanned", "renamed", "system_data_uploaded"] as const;
     vi.mocked(readPlanetSystemStatuses).mockResolvedValue({
@@ -1623,6 +1629,9 @@ describe("leaderboard route", () => {
       station("1234567890A5", id.builder, now.toISOString()),
       station("1234567890A6", ranger.publicId, now.toISOString()),
       station("1234567890A7", ranger.publicId, now.toISOString()),
+      // Unfinished but registered last week or undated: not part of this week's open work.
+      station("1234567890A8", ranger.publicId, lastWeek.toISOString()),
+      station("1234567890A9", ranger.publicId),
     ]);
     signIn(user);
     const boards = props(await LeaderboardRoute()).boards as LeaderboardBoard[];
@@ -1650,8 +1659,14 @@ describe("leaderboard route", () => {
     expect(section(previous, "ranger").entries.map((entry) => [entry.publicId, entry.count])).toEqual([
       [ranger.publicId, 1],
     ]);
-    expect(section(current, "ranger")).toMatchObject({ caption: "leaderboard.count_stations_complete" });
-    expect(section(current, "builder")).toMatchObject({ caption: "leaderboard.count_missions" });
+    expect(section(current, "ranger")).toMatchObject({ caption: "leaderboard.count_stations_complete_current" });
+    expect(section(current, "builder")).toMatchObject({ caption: "leaderboard.count_missions_current" });
+    expect(section(previous, "builder")).toMatchObject({ caption: "leaderboard.count_missions" });
+    // Open work is today's: only the current week carries it.
+    expect(section(current, "ranger").entries[0].open).toBe(2);
+    expect(section(current, "builder").entries[0].open).toBe(1);
+    expect(section(previous, "ranger").entries[0].open).toBe(0);
+    expect(section(previous, "builder").entries[0].open).toBe(0);
     expect(section(current, "builder").entries.map((entry) => [entry.publicId, entry.count])).toEqual([
       [id.builder, 0],
     ]);
@@ -1667,6 +1682,107 @@ describe("leaderboard route", () => {
     expect(listed).not.toContain(id.plain);
     expect(listed).not.toContain(id.pending);
     expect(listed).not.toContain(id.blocked);
+  });
+
+  it("lists a member's week, with detail links only where the viewer may open them", async () => {
+    const now = new Date().toISOString();
+    const ranger = makeMember({
+      publicId: "00000000-0000-4000-8000-000000000009",
+      email: "ranger@example.com",
+      name: "Ranger",
+      specialty: "ranger",
+    });
+    seedMembers([admin, moderator, user, builder, plainUser, pending, blocked, offline, ranger]);
+    vi.mocked(readMissions).mockResolvedValue([
+      makeMission({ id: "done", status: "completed", assignedMemberId: id.builder, completedAt: now, notes: "secret" }),
+      makeMission({ id: "open", status: "in_progress", assignedMemberId: id.builder }),
+      makeMission({ id: "other", status: "in_progress", assignedMemberId: id.user }),
+    ]);
+    vi.mocked(readPlanetSystemStatuses).mockResolvedValue({});
+    vi.mocked(readPlanetSystemStatusAuthors).mockResolvedValue({});
+    vi.mocked(readAllStationPortals).mockResolvedValue([
+      { portal: "1234567890A1", galaxy: 0, ownerId: ranger.publicId, createdAt: now },
+    ]);
+    const open = async (memberId: string, week?: string) =>
+      props(
+        await MemberWeekRoute({ params: Promise.resolve({ memberId }), searchParams: Promise.resolve({ week }) }),
+      ) as unknown as Parameters<typeof MemberWeekPage>[0];
+
+    signIn(plainUser);
+    const builderWeek = await open(id.builder, "not-a-week");
+    expect(builderWeek.week.current).toBe(true);
+    expect(builderWeek.completedMissions?.map((item) => item.mission.id)).toEqual(["done"]);
+    expect(builderWeek.openMissions?.map((item) => item.mission.id)).toEqual(["open"]);
+    expect(builderWeek.completedMissions?.[0].mission.notes).toBe("secret");
+    expect(builderWeek.completedMissions?.[0].canOpenDetail).toBe(false);
+    expect(builderWeek.completedStations).toBeUndefined();
+
+    const rangerWeek = await open(ranger.publicId);
+    expect(rangerWeek.openStations?.map((item) => [item.station.portal, item.canOpenDetail])).toEqual([
+      ["1234567890A1", false],
+    ]);
+    expect(rangerWeek.completedStations).toEqual([]);
+
+    signIn(user);
+    expect((await open(ranger.publicId)).openStations?.[0].canOpenDetail).toBe(true);
+
+    // Staff get the alliance totals; a station with a planet on file shows its data.
+    signIn(moderator);
+    vi.mocked(readAlmanacResponses).mockResolvedValue({
+      "1234567890A1": [{ galaxy: 0, response: { lines: {}, pictures: { disc: "disc.png" }, extra: true } }],
+    });
+    const staffView = await open(ranger.publicId);
+    expect(staffView).toMatchObject({ stationCount: 1, subject: { isViewer: false } });
+    expect(staffView.userCount).toBeGreaterThan(0);
+    expect(staffView.openStations?.[0].station.planet?.response).toEqual({ lines: {}, pictures: { disc: "disc.png" } });
+
+    // Missing names and references fall back instead of breaking the cards.
+    const nameless = makeMember({
+      publicId: "00000000-0000-4000-8000-000000000010",
+      email: "nameless@example.com",
+      name: "nameless@example.com",
+      nmsName: "",
+      specialty: "ranger",
+    });
+    seedMembers([admin, moderator, user, builder, plainUser, pending, blocked, offline, ranger, nameless]);
+    vi.mocked(readAllStationPortals).mockResolvedValue([
+      { portal: "1234567890A1", galaxy: 0, ownerId: nameless.publicId, createdAt: now },
+    ]);
+    vi.mocked(readMissions).mockResolvedValue([
+      makeMission({ id: "here", systemAddress: "1234567890A1", assignedMemberId: undefined }),
+    ]);
+    signIn(plainUser);
+    const namelessWeek = await open(nameless.publicId);
+    expect(namelessWeek.subject.name).toBe("");
+    expect(namelessWeek.openStations?.[0].station).toMatchObject({ ownerName: "Former member", hasMissions: true });
+
+    for (const missing of ["nobody", id.plain, id.pending]) await expect(open(missing)).rejects.toThrow();
+  });
+
+  it("gates a member's week like every other page", async () => {
+    seedMembers([admin, moderator, user, builder, plainUser, pending, blocked, offline]);
+    const open = () => MemberWeekRoute({ params: Promise.resolve({ memberId: id.builder }) });
+
+    signInAs(null);
+    expect((await open()).type).toBe(LoginScreen);
+    signIn(offline);
+    expect((await open()).type).toBe(LoginScreen);
+    signIn(pending);
+    expect((await open()).type).toBe(PendingApproval);
+    vi.stubEnv("AUTH_SECRET", "");
+    expect(props(await open()).missingConfiguration).toContain("AUTH_SECRET");
+  });
+
+  it("opens the leaderboard on the requested week and skips stations without an owner", async () => {
+    vi.mocked(readMissions).mockResolvedValue([]);
+    vi.mocked(readPlanetSystemStatuses).mockResolvedValue({});
+    vi.mocked(readAlmanacCache).mockResolvedValue(() => null);
+    vi.mocked(readAllStationPortals).mockResolvedValue([
+      { portal: "1234567890A1", galaxy: 0, ownerId: "", createdAt: new Date().toISOString() },
+    ]);
+    signIn(user);
+    const element = await LeaderboardRoute({ searchParams: Promise.resolve({ week: "2026-12-13" }) });
+    expect(props(element).initialWeek).toBe("2026-12-13");
   });
 
   it("ranks members by the planets they visited, counting only approved members", async () => {

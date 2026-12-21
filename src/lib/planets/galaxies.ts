@@ -260,3 +260,11 @@ export const galaxyNames = [
 export function galaxyLabel(index: number) {
   return galaxyNames[index] ?? `Galassia ${index}`;
 }
+
+/**
+ * Label for mission and station cards: outside Euclid it adds the in-game number, where Euclid is 1, introduced by the
+ * translated word for "galaxy".
+ */
+export function numberedGalaxyLabel(index: number, word: string) {
+  return index === 0 ? galaxyLabel(index) : `${galaxyLabel(index)} (${word.toLowerCase()} ${index + 1})`;
+}

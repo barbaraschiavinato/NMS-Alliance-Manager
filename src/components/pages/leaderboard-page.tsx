@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import {
   BuilderIcon,
   NextPageIcon,
@@ -19,6 +20,7 @@ import { Hero } from "@/components/layout/hero";
 import { AdminPanel } from "@/components/modals/admin-panel";
 import { MemberProfilePanel } from "@/components/modals/member-profile-panel";
 import { useLocale } from "@/components/providers/locale-provider";
+import { MemberProfileLink } from "@/components/shared/member-profile-link";
 import type { AllianceMember, AllianceSettings } from "@/lib/members/access-store";
 
 export type LeaderboardEntry = Readonly<{
@@ -27,6 +29,8 @@ export type LeaderboardEntry = Readonly<{
   image: string;
   specialty: string;
   count: number;
+  /** Work still open, shown in brackets after the score. */
+  open?: number;
 }>;
 
 export type LeaderboardSection = Readonly<{
@@ -75,11 +79,45 @@ export function entryLimit(board: Pick<LeaderboardBoard, "role" | "sections" | "
   return Math.floor(ROLE_BOARD_ENTRY_TOTAL / Math.max(board.sections?.length ?? 1, 1));
 }
 
+function Score({ entry, label, week }: Readonly<{ entry: LeaderboardEntry; label: string; week?: string }>) {
+  const { t } = useLocale();
+  const content = (
+    <>
+      {entry.count}
+      {!!entry.open && <small className="leaderboard-score-open"> ({entry.open})</small>}
+    </>
+  );
+  if (!week || (!entry.count && !entry.open))
+    return (
+      <span aria-label={label} className="leaderboard-score" title={label}>
+        {content}
+      </span>
+    );
+  return (
+    <Link
+      aria-label={t("leaderboard.open_member_work", { name: entry.name })}
+      className="leaderboard-score leaderboard-score-link"
+      href={`/leaderboard/${encodeURIComponent(entry.publicId)}?week=${week}`}
+      prefetch={false}
+      title={label}
+    >
+      {content}
+    </Link>
+  );
+}
+
 function BoardSections({
   board,
   sections,
   memberId,
-}: Readonly<{ board: LeaderboardBoard; sections: readonly LeaderboardSection[]; memberId: string }>) {
+  week,
+}: Readonly<{
+  board: LeaderboardBoard;
+  sections: readonly LeaderboardSection[];
+  memberId: string;
+  /** Date of the week shown: each score then links to the member's work of that week. */
+  week?: string;
+}>) {
   const { t } = useLocale();
   return (
     <div className={board.wide ? "leaderboard-sections" : undefined}>
@@ -105,7 +143,9 @@ function BoardSections({
                 ) : (
                   <span className="leaderboard-avatar" />
                 )}
-                <span className="leaderboard-name">{entry.name}</span>
+                <span className="leaderboard-name">
+                  <MemberProfileLink memberId={entry.publicId} name={entry.name} />
+                </span>
                 {entry.specialty && !section.role && (
                   <span className={`badge badge--specialty badge--specialty-${entry.specialty} leaderboard-badge`}>
                     <span className="leaderboard-badge-label">{t(`common.${entry.specialty}`)}</span>
@@ -120,13 +160,7 @@ function BoardSections({
                     </span>
                   </span>
                 )}
-                <span
-                  aria-label={t(section.caption || section.title || board.title)}
-                  className="leaderboard-score"
-                  title={t(section.caption || section.title || board.title)}
-                >
-                  {entry.count}
-                </span>
+                <Score entry={entry} label={t(section.caption || section.title || board.title)} week={week} />
               </li>
             ))}
           </ol>
@@ -137,7 +171,7 @@ function BoardSections({
 }
 
 // "14 Dec – 20 Dec 2026": the week starts at 00:00 UTC and lasts seven days.
-function weekRange(start: string, locale: string) {
+export function weekRange(start: string, locale: string) {
   const first = new Date(start);
   const last = new Date(first.getTime() + 6 * 24 * 60 * 60 * 1000);
   const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" });
@@ -150,9 +184,20 @@ function WeeklyBoard({
   board,
   weeks,
   memberId,
-}: Readonly<{ board: LeaderboardBoard; weeks: NonNullable<LeaderboardBoard["weeks"]>; memberId: string }>) {
+  initialWeek,
+}: Readonly<{
+  board: LeaderboardBoard;
+  weeks: NonNullable<LeaderboardBoard["weeks"]>;
+  memberId: string;
+  initialWeek?: string;
+}>) {
   const { t, locale } = useLocale();
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() =>
+    Math.max(
+      0,
+      weeks.findIndex((item) => item.start.slice(0, 10) === initialWeek),
+    ),
+  );
   const week = weeks[Math.min(index, weeks.length - 1)];
   return (
     <>
@@ -184,7 +229,7 @@ function WeeklyBoard({
           </button>
         )}
       </nav>
-      <BoardSections board={board} memberId={memberId} sections={week.sections} />
+      <BoardSections board={board} memberId={memberId} sections={week.sections} week={week.start.slice(0, 10)} />
     </>
   );
 }
@@ -197,6 +242,7 @@ export function LeaderboardPage({
   stationCount,
   userCount,
   offlineCount,
+  initialWeek,
 }: Readonly<{
   currentMember: AllianceMember;
   alliance: AllianceSettings;
@@ -205,6 +251,7 @@ export function LeaderboardPage({
   stationCount: number;
   userCount?: number;
   offlineCount?: number;
+  initialWeek?: string;
 }>) {
   const { t } = useLocale();
   const [member, setMember] = useState(currentMember);
@@ -258,7 +305,12 @@ export function LeaderboardPage({
                       </dl>
                     )}
                     {board.weeks ? (
-                      <WeeklyBoard board={board} memberId={member.publicId} weeks={board.weeks} />
+                      <WeeklyBoard
+                        board={board}
+                        initialWeek={initialWeek}
+                        memberId={member.publicId}
+                        weeks={board.weeks}
+                      />
                     ) : (
                       !board.stats && (
                         <BoardSections

@@ -261,7 +261,7 @@ describe.each([
 
   it("warns about missions in other galaxies", () => {
     renderMissionCard({ currentMember: viewer(), mission: mission({ galaxy: 1 }) });
-    const galaxy = screen.getByText("Hilbert Dimension");
+    const galaxy = screen.getByText("Hilbert Dimension (galaxy 2)");
     expect(galaxy).toHaveClass("mission-galaxy-alert");
     expect(galaxy).toHaveAttribute("data-tooltip", "Make sure you have portals for this galaxy");
   });

@@ -295,15 +295,25 @@ export function MissionTitle({
   mission,
   origin,
   hideDetailLink,
+  plain,
   onOpenPlanet,
 }: Readonly<{
   mission: Mission;
   origin?: DetailOrigin;
   hideDetailLink?: boolean;
+  /** Text only: neither the detail link nor the planet dialog. */
+  plain?: boolean;
   onOpenPlanet: (mission: Mission) => void;
 }>) {
   const { t } = useLocale();
   const ribbonId = useId();
+  if (plain)
+    return (
+      <span className="mission-title">
+        <NewMissionRibbon mission={mission} />
+        {mission.title}
+      </span>
+    );
   if (!hideDetailLink)
     return (
       // The ribbon is inside the link to be clickable: it describes the link without becoming part of its name.
@@ -744,4 +754,7 @@ export type MissionCardProps = Readonly<{
   getDiscovererImage: (memberId?: string) => string | undefined;
   planetImageUrl?: string;
   systemPlanet?: Record<string, unknown> | null;
+  /** No actions, editing or notes; the title links to the detail only when the viewer may open it. */
+  readOnly?: boolean;
+  canOpenDetail?: boolean;
 }>;

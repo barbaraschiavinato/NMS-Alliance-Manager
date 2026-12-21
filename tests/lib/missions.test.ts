@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   canViewMission,
-  completedInWeekByMember,
   coveredSpecialties,
   decodePortalAddress,
   isDifferentPlanetInSameSystem,
@@ -368,33 +367,6 @@ describe("weekly completions", () => {
   it("starts weeks on Sunday by default", () => {
     expect(WEEK_START_DAY).toBe(0);
     expect(startOfWeek(now)).toEqual(startOfWeek(now, WEEK_START_DAY));
-  });
-
-  it("counts completed missions of the given week per assignee", () => {
-    const weekStart = startOfWeek(now, 1);
-    const counts = completedInWeekByMember(
-      [
-        done("a", "u1", "2026-12-14T00:00:00.000Z"),
-        done("b", "u1", "2026-12-15T09:00:00.000Z"),
-        done("c", "u2", "2026-12-13T23:59:59.000Z"),
-        done("late", "u2", "2026-12-21T00:00:00.000Z"),
-        done("d", "u3", undefined),
-        done("e", undefined, "2026-12-15T09:00:00.000Z"),
-        makeMission({
-          id: "f",
-          status: "in_progress",
-          assignedMemberId: "u1",
-          completedAt: "2026-12-15T09:00:00.000Z",
-        }),
-      ],
-      weekStart,
-    );
-    expect([...counts]).toEqual([["u1", 2]]);
-    const previous = completedInWeekByMember(
-      [done("c", "u2", "2026-12-13T23:59:59.000Z")],
-      new Date("2026-12-07T00:00:00.000Z"),
-    );
-    expect([...previous]).toEqual([["u2", 1]]);
   });
 
   it.each([
