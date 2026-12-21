@@ -87,6 +87,7 @@ export function StationsPage({
   detail,
   embedded = false,
   embeddedOrigin = "farms",
+  groups,
 }: Readonly<{
   currentMember: AllianceMember;
   alliance: AllianceSettings;
@@ -101,6 +102,8 @@ export function StationsPage({
   embedded?: boolean;
   // Where the embedded page lives (a farm or pet detail): mission links and cache-only reads follow it.
   embeddedOrigin?: DetailOrigin;
+  // With `embedded`: only these blocks of station cards (keys are `portal:galaxy`), with all their actions.
+  groups?: readonly Readonly<{ title: string; empty: string; keys: readonly string[] }>[];
 }>) {
   const router = useRouter();
   const returnDestination = useDetailReturn(detailOrigins[detail?.origin ?? "stations"].href);
@@ -422,6 +425,8 @@ export function StationsPage({
         [key]: parseSystemStatusAuthors(record.systemStatusAuthors),
       }));
       if (detail) setDetailRevision((current) => current + 1);
+      // The blocks are decided by the server: a finished station moves to the other one.
+      if (groups) router.refresh();
     } catch (error_: unknown) {
       setError(error_ instanceof Error ? error_.message : t("errors.request_failed"));
     } finally {
@@ -636,59 +641,75 @@ export function StationsPage({
   // A detail only loads its own system, so its length is not the total shown in the sidebar.
   const stationTotal = detail || loading || partial ? sidebarStationCount : stations.length;
 
-  const stationSection = (
+  const stationList = (listed: StationEntry[]) => (
+    <StationList
+      allianceName={allianceSettings.name}
+      allianceHub={{ portal: allianceSettings.portalCode, galaxy: allianceSettings.galaxy }}
+      compact={Boolean(detail || groups)}
+      showAssociatedMissionsLink={!detail}
+      detailOrigin={groups ? embeddedOrigin : undefined}
+      showDetailLink={!detail || Boolean(detail.missionId) || embedded}
+      activeStationTab={activeStationTab}
+      canChooseStationView={canChooseStationView}
+      canCreateMissions={canCreateMissions}
+      canSeeAll={canSeeAll}
+      exportingStations={exportingStations}
+      loading={loading}
+      partial={partial}
+      member={pageMember}
+      onCreateMission={(station) =>
+        setMissionStation({
+          portal: station.portal,
+          galaxy: station.galaxy,
+          title: station.name || cachedPlanetTitle(station.planet),
+          ownerMemberId: station.ownerId,
+        })
+      }
+      onEdit={openEditStation}
+      onExport={() => void exportStations()}
+      onFilterChange={setStationFilter}
+      onOpenProfile={setProfileTarget}
+      onOpenStation={(station) => setSelectedStation({ portal: station.portal, galaxy: station.galaxy })}
+      onRemove={(station) =>
+        void removeStation(station.portal, station.galaxy, station.ownerId, stationOwnerName(station))
+      }
+      onSearchChange={setSearch}
+      onTabChange={setActiveStationTab}
+      onToggleStatus={(station, status, checked) =>
+        void toggleStationSystemStatus(station.portal, station.galaxy, status, checked)
+      }
+      onViewNote={(station) => setStationNoteView({ portal: station.portal, note: station.note ?? "" })}
+      ownStationCount={ownDiscoveredStations.length}
+      planetStatuses={planetStatuses}
+      planetStatusAuthors={planetStatusAuthors}
+      planetStatusesLoaded={planetStatusesLoaded}
+      renderedAt={renderedAt}
+      savingStatusKeys={savingStatusKeys}
+      search={search}
+      stationCounts={stationCounts}
+      stationFilter={stationFilter}
+      stations={stations}
+      visibleStationFilters={visibleStationFilters}
+      visibleStations={listed}
+    />
+  );
+  const stationSection = groups ? (
+    groups.map((group) => {
+      const listed = sortByCreatedAtDescending(
+        stations.filter((station) => group.keys.includes(`${station.portal}:${station.galaxy}`)),
+      );
+      return (
+        <DetailSection key={group.title} title={group.title}>
+          {!loading && listed.length === 0 ? <p className="messages-empty">{t(group.empty)}</p> : stationList(listed)}
+        </DetailSection>
+      );
+    })
+  ) : (
     <DetailSection title={detail ? "details.station" : undefined}>
       {detail && !detail.station ? (
         <p className="messages-empty">{t("details.station_unavailable")}</p>
       ) : (
-        <StationList
-          allianceName={allianceSettings.name}
-          allianceHub={{ portal: allianceSettings.portalCode, galaxy: allianceSettings.galaxy }}
-          compact={Boolean(detail)}
-          showDetailLink={!detail || Boolean(detail.missionId) || embedded}
-          activeStationTab={activeStationTab}
-          canChooseStationView={canChooseStationView}
-          canCreateMissions={canCreateMissions}
-          canSeeAll={canSeeAll}
-          exportingStations={exportingStations}
-          loading={loading}
-          partial={partial}
-          member={pageMember}
-          onCreateMission={(station) =>
-            setMissionStation({
-              portal: station.portal,
-              galaxy: station.galaxy,
-              title: station.name || cachedPlanetTitle(station.planet),
-              ownerMemberId: station.ownerId,
-            })
-          }
-          onEdit={openEditStation}
-          onExport={() => void exportStations()}
-          onFilterChange={setStationFilter}
-          onOpenProfile={setProfileTarget}
-          onOpenStation={(station) => setSelectedStation({ portal: station.portal, galaxy: station.galaxy })}
-          onRemove={(station) =>
-            void removeStation(station.portal, station.galaxy, station.ownerId, stationOwnerName(station))
-          }
-          onSearchChange={setSearch}
-          onTabChange={setActiveStationTab}
-          onToggleStatus={(station, status, checked) =>
-            void toggleStationSystemStatus(station.portal, station.galaxy, status, checked)
-          }
-          onViewNote={(station) => setStationNoteView({ portal: station.portal, note: station.note ?? "" })}
-          ownStationCount={ownDiscoveredStations.length}
-          planetStatuses={planetStatuses}
-          planetStatusAuthors={planetStatusAuthors}
-          planetStatusesLoaded={planetStatusesLoaded}
-          renderedAt={renderedAt}
-          savingStatusKeys={savingStatusKeys}
-          search={search}
-          stationCounts={stationCounts}
-          stationFilter={stationFilter}
-          stations={stations}
-          visibleStationFilters={visibleStationFilters}
-          visibleStations={visibleStations}
-        />
+        stationList(visibleStations)
       )}
     </DetailSection>
   );

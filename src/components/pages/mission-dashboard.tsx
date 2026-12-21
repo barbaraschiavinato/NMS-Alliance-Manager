@@ -101,6 +101,7 @@ export function MissionDashboard({
   returnHref = "/missions",
   refreshRevision = 0,
   detailOrigin,
+  groups,
 }: Readonly<{
   currentMember: AllianceMember;
   alliance: AllianceSettings;
@@ -116,7 +117,16 @@ export function MissionDashboard({
   returnHref?: string;
   refreshRevision?: number;
   detailOrigin?: DetailOrigin;
+  /** Renders only these blocks of cards, with all their actions and no page around them. */
+  groups?: readonly Readonly<{
+    title: string;
+    empty: string;
+    ids: readonly string[];
+    /** Cards of the same block that the viewer cannot act on, shown after the others. */
+    children?: ReactNode;
+  }>[];
 }>) {
+  const embedded = Boolean(systemScope || groups);
   const router = useRouter();
   const returnDestination = useDetailReturn(returnHref);
   const { t, systemLabel } = useLocale();
@@ -164,7 +174,7 @@ export function MissionDashboard({
     : systemScope
       ? `/api/missions?${new URLSearchParams({ stationPortal: systemScope.portal, galaxy: String(systemScope.galaxy) })}`
       : "/api/missions";
-  const stationsCacheOnly = detailOrigin === "farms" || detailOrigin === "pets";
+  const stationsCacheOnly = detailOrigin === "farms" || detailOrigin === "pets" || detailOrigin === "leaderboard";
   const stationOwnersUrl = stationsApiUrl({ system: systemScope, cacheOnly: stationsCacheOnly });
   // The mission form can move a mission to any system: in a detail it needs every station, loaded only while it is open.
   const allStationOwnersUrl =
@@ -504,7 +514,7 @@ export function MissionDashboard({
     return (
       <MissionList
         allianceName={tooltipAllianceName}
-        compact={Boolean(systemScope)}
+        compact={embedded}
         fullWidth={featured}
         detailMissionId={featuredMissionId}
         detailOrigin={detailOrigin ?? (systemScope && !featuredMissionId ? "stations" : "missions")}
@@ -573,14 +583,28 @@ export function MissionDashboard({
     );
   }
 
-  const Container = systemScope ? "div" : "main";
+  const Container = embedded ? "div" : "main";
+
+  function renderGroup(group: NonNullable<typeof groups>[number]) {
+    const grouped = sortMissionsByPriority(
+      sortByCreatedAtDescending(availableMissions.filter((mission) => group.ids.includes(mission.id))),
+    );
+    return (
+      <DetailSection key={group.title} title={group.title}>
+        {!loadingMissions && grouped.length === 0
+          ? !group.children && <p className="messages-empty">{t(group.empty)}</p>
+          : renderMissionList(grouped)}
+        {group.children}
+      </DetailSection>
+    );
+  }
   return (
     <Container
       className={
-        systemScope ? undefined : `app-shell${member.pulseEffectsEnabled === false ? " pulse-effects-disabled" : ""}`
+        embedded ? undefined : `app-shell${member.pulseEffectsEnabled === false ? " pulse-effects-disabled" : ""}`
       }
     >
-      {!systemScope && (
+      {!embedded && (
         <Sidebar
           activeSection="missioni"
           currentMember={member}
@@ -600,49 +624,53 @@ export function MissionDashboard({
         </DetailSection>
       )}
       {!associatedFirst && beforeAssociated}
-      <DetailSection title={systemScope && availableMissions.length > 0 ? "details.associated_missions" : undefined}>
-        {(!systemScope || availableMissions.length > 0) && (
-          <section className={systemScope ? undefined : "main-panel"} id="missioni">
-            {!systemScope && (
-              <>
-                <Header
-                  currentMember={member}
-                  onAdminOpen={() => setAdminOpen(true)}
-                  onProfileOpen={() => setProfileOpen(true)}
-                  onProfileSaved={(profile) => setMember((current) => ({ ...current, ...profile }))}
-                  settings={alliance}
-                />
-                <Hero
-                  settings={alliance}
-                  subtitle="Coordinate the next frontier, one expedition at a time."
-                  title="Mission log"
-                >
-                  {canManage && <HeroAddButton label="New mission" onClick={() => openMission(null)} />}
-                </Hero>
-                {!member.simpleView && <MissionMetrics counts={counts} missions={availableMissions} />}
-              </>
-            )}
-            <div className={systemScope ? undefined : "content-wrap"}>
-              {!profileComplete && (
-                <section className="profile-required-banner">
-                  <span>
-                    <strong>{t("profile.complete_your_nms_profile")}</strong>
-                    <small>
-                      {t(
-                        "profile.enter_your_in_game_name_friend_code_platforms_and_specialty_to_claim_or_be_assigned_missions",
-                      )}
-                    </small>
-                  </span>
-                  <button className="claim-button" onClick={() => setProfileOpen(true)} type="button">
-                    {t("profile.complete_profile")}
-                  </button>
-                </section>
+      {groups ? (
+        groups.map(renderGroup)
+      ) : (
+        <DetailSection title={systemScope && availableMissions.length > 0 ? "details.associated_missions" : undefined}>
+          {(!systemScope || availableMissions.length > 0) && (
+            <section className={systemScope ? undefined : "main-panel"} id="missioni">
+              {!systemScope && (
+                <>
+                  <Header
+                    currentMember={member}
+                    onAdminOpen={() => setAdminOpen(true)}
+                    onProfileOpen={() => setProfileOpen(true)}
+                    onProfileSaved={(profile) => setMember((current) => ({ ...current, ...profile }))}
+                    settings={alliance}
+                  />
+                  <Hero
+                    settings={alliance}
+                    subtitle="Coordinate the next frontier, one expedition at a time."
+                    title="Mission log"
+                  >
+                    {canManage && <HeroAddButton label="New mission" onClick={() => openMission(null)} />}
+                  </Hero>
+                  {!member.simpleView && <MissionMetrics counts={counts} missions={availableMissions} />}
+                </>
               )}
-              {renderMissionList(visibleMissions)}
-            </div>
-          </section>
-        )}
-      </DetailSection>
+              <div className={systemScope ? undefined : "content-wrap"}>
+                {!profileComplete && (
+                  <section className="profile-required-banner">
+                    <span>
+                      <strong>{t("profile.complete_your_nms_profile")}</strong>
+                      <small>
+                        {t(
+                          "profile.enter_your_in_game_name_friend_code_platforms_and_specialty_to_claim_or_be_assigned_missions",
+                        )}
+                      </small>
+                    </span>
+                    <button className="claim-button" onClick={() => setProfileOpen(true)} type="button">
+                      {t("profile.complete_profile")}
+                    </button>
+                  </section>
+                )}
+                {renderMissionList(visibleMissions)}
+              </div>
+            </section>
+          )}
+        </DetailSection>
+      )}
       {associatedFirst && beforeAssociated}
       {notice && (
         <output className="toast" aria-live="polite">

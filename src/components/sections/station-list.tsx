@@ -16,7 +16,7 @@ import {
 import { useLocale } from "@/components/providers/locale-provider";
 import { Pagination, usePagination } from "@/components/shared/pagination";
 import { listPageSize } from "@/lib/navigation/pagination";
-import { isSameSystem } from "@/lib/navigation/detail-links";
+import { isSameSystem, type DetailOrigin } from "@/lib/navigation/detail-links";
 import { eagerImageCount } from "@/lib/utils/image-loading";
 
 export function StationList({
@@ -55,6 +55,8 @@ export function StationList({
   compact = false,
   showDetailLink = !compact,
   allianceHub,
+  showAssociatedMissionsLink = !compact,
+  detailOrigin,
 }: Readonly<{
   allianceName?: string;
   stations: StationEntry[];
@@ -92,6 +94,8 @@ export function StationList({
   compact?: boolean;
   showDetailLink?: boolean;
   allianceHub?: Readonly<{ portal: string; galaxy: number }>;
+  showAssociatedMissionsLink?: boolean;
+  detailOrigin?: DetailOrigin;
 }>) {
   const { t } = useLocale();
   const pagination = usePagination(
@@ -199,7 +203,8 @@ export function StationList({
       )}
       {visibleStations.length > 0 && (
         <ul className="station-list station-list-cards">
-          {pagination.items.map((station, index) => (
+          {/* A compact list has no pager, so it shows everything. */}
+          {(compact ? visibleStations : pagination.items).map((station, index) => (
             <StationCard
               eagerImage={index < eagerImageCount}
               allianceName={allianceName}
@@ -207,7 +212,8 @@ export function StationList({
                 allianceHub && /^[0-9A-F]{12}$/i.test(allianceHub.portal) && isSameSystem(station, allianceHub),
               )}
               showDetailLink={showDetailLink}
-              showAssociatedMissionsLink={!compact}
+              showAssociatedMissionsLink={showAssociatedMissionsLink}
+              detailOrigin={detailOrigin}
               canCreateMissions={canCreateMissions}
               canSeeAll={canSeeAll}
               key={`${station.portal}:${station.galaxy}:${station.ownerId}`}

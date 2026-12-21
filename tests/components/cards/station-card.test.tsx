@@ -235,7 +235,7 @@ describe.each([
 
   it("warns about stations in other galaxies", () => {
     renderStation({ member: viewer(), station: station({ galaxy: 2 }) });
-    expect(screen.getByText("Calypso")).toHaveClass("mission-galaxy-alert");
+    expect(screen.getByText("Calypso (galaxy 3)")).toHaveClass("mission-galaxy-alert");
   });
 
   it("opens the owner profile with the station as message context", async () => {

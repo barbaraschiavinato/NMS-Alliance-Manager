@@ -2,7 +2,7 @@
 
 import { GalaxyWarningIcon } from "@/components/shared/icons";
 import { GlyphStrip } from "@/components/shared/portal-address-field";
-import { galaxyLabel } from "@/lib/planets/galaxies";
+import { numberedGalaxyLabel } from "@/lib/planets/galaxies";
 import { planetSystemStatusKey } from "@/lib/planets/planet-system-status";
 import { useLocale } from "@/components/providers/locale-provider";
 import { StationSystemCoreInfo } from "@/components/shared/station-system-core-info";
@@ -60,6 +60,8 @@ export function MissionCardSimple({
   assigneeActionsOnly,
   hideDetailLink,
   detailOrigin,
+  readOnly,
+  canOpenDetail = true,
 }: MissionCardProps) {
   const { t } = useLocale();
   const planet = useMissionAlmanacPlanet(mission, systemPlanet);
@@ -69,7 +71,7 @@ export function MissionCardSimple({
   const statuses = systemStatuses[statusKey] ?? [];
   const locked = mission.status === "completed" && (currentMember.simpleView === true || !canManage);
   const canUpdateSystemStatus =
-    mission.assignedMemberId === currentMember.publicId && !locked && mission.status !== "pending";
+    !readOnly && mission.assignedMemberId === currentMember.publicId && !locked && mission.status !== "pending";
   const canUpdateProgress = !canManage && canUpdateSystemStatus;
   return (
     <article className={`mission-card mission-card-ribbon${missionPriorityCardClass(mission)}`}>
@@ -83,7 +85,7 @@ export function MissionCardSimple({
               tabIndex={(mission.galaxy ?? 0) !== 0 ? 0 : undefined}
             >
               {(mission.galaxy ?? 0) !== 0 && <GalaxyWarningIcon size={9} />}
-              {galaxyLabel(mission.galaxy ?? 0)}
+              {numberedGalaxyLabel(mission.galaxy ?? 0, t("stations.galaxy"))}
             </span>
             <div className="mission-title-with-info">
               <MissionTitle
@@ -91,8 +93,9 @@ export function MissionCardSimple({
                 mission={mission}
                 onOpenPlanet={onOpenPlanet}
                 origin={detailOrigin}
+                plain={readOnly && !canOpenDetail}
               />
-              <PlanetNotesButton mission={mission} onView={onViewPlanetNotes} />
+              {!readOnly && <PlanetNotesButton mission={mission} onView={onViewPlanetNotes} />}
             </div>
             <code className="mission-card-portal-code">{mission.systemAddress.toUpperCase()}</code>
             <StationSystemCoreInfo
@@ -158,32 +161,43 @@ export function MissionCardSimple({
           pulseRoles={[currentMember.specialty ?? ""]}
           statuses={statuses}
         />
-        <div className="mission-card-action-buttons">
-          <MissionStationLink
-            canManage={canManage}
-            mission={mission}
-            stationOwners={stationOwners}
-            stationOwnersLoaded={stationOwnersLoaded}
-          />
-          <MissionRowAction
-            assigneeActionsOnly={assigneeActionsOnly}
-            tasksDone={systemProgressFloor(statuses, currentMember.specialty ?? "") >= systemProgressCap}
-            requestedSpecialty={requestedSpecialty(mission)}
-            canManage={canManage}
-            currentMember={currentMember}
-            mission={mission}
-            onClaim={onClaim}
-            onComplete={onComplete}
-            onReopen={onReopen}
-            onStart={onStart}
-            onCreateRanger={onCreateRangerMission}
-            onDeleteMission={onDeleteMission}
-            onEdit={onEdit}
-          />
-          <MissionAssigneeActions canManage={canManage} currentMember={currentMember} mission={mission} onEdit={onEdit}>
+        {readOnly ? (
+          <div className="mission-card-action-buttons">
             <MissionNotesButton mission={mission} onView={onViewNotes} />
-          </MissionAssigneeActions>
-        </div>
+          </div>
+        ) : (
+          <div className="mission-card-action-buttons">
+            <MissionStationLink
+              canManage={canManage}
+              mission={mission}
+              stationOwners={stationOwners}
+              stationOwnersLoaded={stationOwnersLoaded}
+            />
+            <MissionRowAction
+              assigneeActionsOnly={assigneeActionsOnly}
+              tasksDone={systemProgressFloor(statuses, currentMember.specialty ?? "") >= systemProgressCap}
+              requestedSpecialty={requestedSpecialty(mission)}
+              canManage={canManage}
+              currentMember={currentMember}
+              mission={mission}
+              onClaim={onClaim}
+              onComplete={onComplete}
+              onReopen={onReopen}
+              onStart={onStart}
+              onCreateRanger={onCreateRangerMission}
+              onDeleteMission={onDeleteMission}
+              onEdit={onEdit}
+            />
+            <MissionAssigneeActions
+              canManage={canManage}
+              currentMember={currentMember}
+              mission={mission}
+              onEdit={onEdit}
+            >
+              <MissionNotesButton mission={mission} onView={onViewNotes} />
+            </MissionAssigneeActions>
+          </div>
+        )}
       </div>
     </article>
   );

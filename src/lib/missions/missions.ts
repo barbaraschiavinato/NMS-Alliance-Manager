@@ -138,17 +138,6 @@ export function isInWeek(date: string | undefined, weekStart: Date): boolean {
   return time >= weekStart.getTime() && time < weekStart.getTime() + WEEK_MS;
 }
 
-/** Completed missions per assignee in the week starting at `weekStart`. Missions without completedAt are skipped. */
-export function completedInWeekByMember(missions: readonly Mission[], weekStart: Date): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const mission of missions) {
-    if (mission.status !== "completed" || !mission.assignedMemberId || !isInWeek(mission.completedAt, weekStart))
-      continue;
-    counts.set(mission.assignedMemberId, (counts.get(mission.assignedMemberId) ?? 0) + 1);
-  }
-  return counts;
-}
-
 export function coveredSpecialties(specialty: MissionSpecialty): MissionSpecialty[] {
   if (specialty === "all") return ["builder", "ranger", "explorer"];
   if (specialty === "explorer_builder") return ["builder", "explorer"];

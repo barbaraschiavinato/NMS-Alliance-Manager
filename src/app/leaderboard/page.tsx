@@ -8,23 +8,25 @@ import { readAccessData } from "@/lib/members/access-store";
 import { readMissions } from "@/lib/missions/store";
 import { readFarms } from "@/lib/farms/farms-store";
 import { readPets } from "@/lib/pets/pets-store";
-import { completedInWeekByMember, coveredSpecialties, isInWeek, missionWeekStarts } from "@/lib/missions/missions";
+import { coveredSpecialties, missionWeekStarts } from "@/lib/missions/missions";
 import {
   applicableSystemStatuses,
   missionSystemStatuses,
   missionSystemStatusRoles,
-  planetSystemStatusKey,
-  systemRangerTasksComplete,
 } from "@/lib/planets/planet-system-status";
 import { readPlanetSystemStatusAuthors, readPlanetSystemStatuses } from "@/lib/planets/planet-system-status-store";
 import { readPlanetVisitCounts } from "@/lib/planets/planet-visits-store";
+import { weeklyMissions, weeklyStations } from "@/lib/missions/weekly-work";
 import { readAlmanacCache } from "@/lib/almanac/almanac-store";
 import { getSystemPlanetAddresses } from "@/lib/planets/planet-addresses";
 import { readAllStationPortals, readStationPortals } from "@/lib/stations/stations-store";
 
 export const dynamic = "force-dynamic";
 
-export default async function LeaderboardRoute() {
+export default async function LeaderboardRoute({
+  searchParams = Promise.resolve({}),
+}: Readonly<{ searchParams?: Promise<{ week?: string | string[] }> }> = {}) {
+  const { week: requestedWeek } = await searchParams;
   const accessData = await readAccessData();
   const allianceName = accessData.alliance.name;
   const allianceLogoUrl = accessData.alliance.logoUrl;
@@ -112,7 +114,7 @@ export default async function LeaderboardRoute() {
       addTask(task, station.ownerId);
     }
   }
-  const buildEntries = (counts: ReadonlyMap<string, number>) =>
+  const buildEntries = (counts: ReadonlyMap<string, number>, openCounts?: ReadonlyMap<string, number>) =>
     accessData.members
       .filter((candidate) => candidate.membershipStatus === "approved" && counts.has(candidate.publicId))
       .map((candidate) => ({
@@ -121,6 +123,7 @@ export default async function LeaderboardRoute() {
         image: candidate.image,
         specialty: candidate.specialty,
         count: counts.get(candidate.publicId) ?? 0,
+        open: openCounts?.get(candidate.publicId) ?? 0,
       }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   // Every approved member is listed, also with zero, in the box of their specialty, for each week that can be shown.
@@ -182,26 +185,35 @@ export default async function LeaderboardRoute() {
     }),
   );
   const planetCount = planetCounts.reduce((total, count) => total + count, 0);
-  const completedStations = allStations.filter((station) =>
-    systemRangerTasksComplete(planetStatuses[planetSystemStatusKey(station.portal, station.galaxy)] ?? []),
-  );
-  const weeks = missionWeekStarts(missions).map((start) => {
-    const completed = completedInWeekByMember(missions, start);
-    // Rangers are ranked by the stations they discovered that week and finished: all their tasks are checked.
-    const discovered = new Map<string, number>();
-    for (const station of completedStations) {
-      if (isInWeek(station.createdAt, start))
-        discovered.set(station.ownerId, (discovered.get(station.ownerId) ?? 0) + 1);
+  const countBy = <T,>(items: readonly T[], memberId: (item: T) => string | undefined) => {
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      const id = memberId(item);
+      if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
     }
+    return counts;
+  };
+  const weeks = missionWeekStarts(missions).map((start, index) => {
+    const current = index === 0;
+    const work = weeklyMissions(missions, start);
+    const stationWork = weeklyStations(allStations, planetStatuses, start);
+    const byAssignee = (mission: (typeof missions)[number]) => mission.assignedMemberId;
+    const byOwner = (station: (typeof allStations)[number]) => station.ownerId;
+    const completed = countBy(work.completed, byAssignee);
+    const openMissions = countBy(work.open, byAssignee);
+    const discovered = countBy(stationWork.completed, byOwner);
+    const unfinished = countBy(stationWork.open, byOwner);
     return {
       id: start.toISOString(),
       start: start.toISOString(),
       sections: (["ranger", "builder", "explorer"] as const).map((role) => {
         const counts = role === "ranger" ? discovered : completed;
+        const openCounts = role === "ranger" ? unfinished : openMissions;
+        const caption = role === "ranger" ? "leaderboard.count_stations_complete" : "leaderboard.count_missions";
         return {
           id: role,
           title: `common.${role}`,
-          caption: role === "ranger" ? "leaderboard.count_stations_complete" : "leaderboard.count_missions",
+          caption: current ? `${caption}_current` : caption,
           role,
           entries: buildEntries(
             new Map(
@@ -209,6 +221,7 @@ export default async function LeaderboardRoute() {
                 .filter((memberId) => memberSpecialtyById.get(memberId) === role)
                 .map((memberId) => [memberId, counts.get(memberId) ?? 0]),
             ),
+            current ? openCounts : undefined,
           ),
         };
       }),
@@ -300,6 +313,7 @@ export default async function LeaderboardRoute() {
       alliance={accessData.alliance}
       currentMember={member}
       boards={boards}
+      initialWeek={typeof requestedWeek === "string" ? requestedWeek : undefined}
       missionCount={missions.length}
       stationCount={stations.length}
       offlineCount={isModerator ? accessData.members.filter((item) => item.offline).length : undefined}

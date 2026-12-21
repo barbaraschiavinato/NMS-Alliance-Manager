@@ -5,7 +5,7 @@ import { useState } from "react";
 import { GalaxyWarningIcon } from "@/components/shared/icons";
 import { type MemberMessageContext } from "@/components/modals/member-card-dialog";
 import type { AllianceMember } from "@/lib/members/access-store";
-import { galaxyLabel } from "@/lib/planets/galaxies";
+import { galaxyLabel, numberedGalaxyLabel } from "@/lib/planets/galaxies";
 import { missionSpecialties, type MissionSpecialty } from "@/lib/missions/missions";
 import {
   isMissionSystemStatus,
@@ -18,6 +18,7 @@ import { useLocale } from "@/components/providers/locale-provider";
 import { SystemFacts } from "@/components/shared/system-facts";
 import { almanacStarCount, almanacSystemFacts } from "@/lib/almanac/almanac-facts";
 import { almanacImageUrl } from "@/lib/almanac/almanac-config";
+import type { DetailOrigin } from "@/lib/navigation/detail-links";
 
 export type CachedPlanet = Readonly<{ galaxy: number; response: Record<string, unknown> }>;
 export type StationMissionStatus = "none" | "in_progress" | "completed";
@@ -43,7 +44,7 @@ export type StationEntry = Readonly<{
 }>;
 export type StationMissionSeed = Readonly<{ portal: string; galaxy: number; title: string; ownerMemberId: string }>;
 
-export function GalaxyLabel({ galaxy }: Readonly<{ galaxy: number }>) {
+export function GalaxyLabel({ galaxy, numbered }: Readonly<{ galaxy: number; numbered?: boolean }>) {
   const { t } = useLocale();
   const foreign = galaxy !== 0;
   return (
@@ -53,7 +54,7 @@ export function GalaxyLabel({ galaxy }: Readonly<{ galaxy: number }>) {
       tabIndex={foreign ? 0 : undefined}
     >
       {foreign && <GalaxyWarningIcon size={9} />}
-      {galaxyLabel(galaxy)}
+      {numbered ? numberedGalaxyLabel(galaxy, t("stations.galaxy")) : galaxyLabel(galaxy)}
     </span>
   );
 }
@@ -195,7 +196,7 @@ export function cachedPlanetImageUrl(planet: CachedPlanet | null) {
   return almanacImageUrl(asRecord(planet?.response.pictures)?.disc);
 }
 
-export function CachedPlanetInfo({ planet, onOpen }: Readonly<{ planet: CachedPlanet; onOpen: () => void }>) {
+export function CachedPlanetInfo({ planet, onOpen }: Readonly<{ planet: CachedPlanet; onOpen?: () => void }>) {
   const { t } = useLocale();
   const lines = asRecord(planet.response.lines);
   const band = lines ? asRecord(lines.band) : null;
@@ -203,18 +204,27 @@ export function CachedPlanetInfo({ planet, onOpen }: Readonly<{ planet: CachedPl
   const title = typeof headline?.word === "string" ? headline.word : planetWord(band, "type");
   const facts = almanacSystemFacts(band);
   const economyStars = almanacStarCount(band?.economy);
+  const heading = (
+    <>
+      <GalaxyLabel galaxy={planet.galaxy} numbered />
+      <strong>{title || t("planet.planet_data")}</strong>
+    </>
+  );
 
   return (
     <div className="station-planet-info">
-      <button
-        className="station-planet-open"
-        onClick={onOpen}
-        type="button"
-        aria-label={`${t("common.open_details_for")} ${title || t("planet.this_planet")}`}
-      >
-        <GalaxyLabel galaxy={planet.galaxy} />
-        <strong>{title || t("planet.planet_data")}</strong>
-      </button>
+      {onOpen ? (
+        <button
+          className="station-planet-open"
+          onClick={onOpen}
+          type="button"
+          aria-label={`${t("common.open_details_for")} ${title || t("planet.this_planet")}`}
+        >
+          {heading}
+        </button>
+      ) : (
+        <div className="station-planet-open">{heading}</div>
+      )}
       <SystemFacts economyStars={economyStars} facts={facts} />
     </div>
   );
@@ -244,4 +254,8 @@ export type StationCardProps = Readonly<{
   onEdit: (station: StationEntry) => void;
   onRemove: (station: StationEntry) => void;
   onViewNote: (station: StationEntry) => void;
+  /** No actions or task editing; the title links to the detail only when the viewer may open it. */
+  readOnly?: boolean;
+  canOpenDetail?: boolean;
+  detailOrigin?: DetailOrigin;
 }>;

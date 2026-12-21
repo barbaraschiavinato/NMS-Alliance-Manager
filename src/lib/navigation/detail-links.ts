@@ -11,13 +11,14 @@ export const detailOrigins = {
   messages: { href: "/messages", label: "details.back_to_messages" },
   help: { href: "/help-requests", label: "details.back_to_help" },
   taxi: { href: "/taxi", label: "details.back_to_taxi" },
+  leaderboard: { href: "/leaderboard", label: "details.back_to_leaderboard" },
 } as const;
 export type DetailOrigin = keyof typeof detailOrigins;
 
 export function internalDetailDestination(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 8192 || /[\\\s#]/.test(value)) return undefined;
   if (
-    !/^\/(stations|missions|planets|map|messages|help-requests|taxi|farms|pets|events)(\/[^/?]+)?(?:\?[^#]*)?$/.test(
+    !/^\/(stations|missions|planets|map|messages|help-requests|taxi|farms|pets|events|leaderboard)(\/[^/?]+)?(?:\?[^#]*)?$/.test(
       value,
     )
   )

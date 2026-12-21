@@ -1485,7 +1485,21 @@ export async function GuideContent({
                 c&apos;è una missione che copre quel task, al proprietario della stazione.
               </li>
             </ul>
-            <p>La pagina è di sola lettura.</p>
+            <p>
+              Nella classifica settimanale, solo per la settimana corrente, il numero tra parentesi indica il lavoro
+              ancora aperto oggi: per Esploratori e Costruttori le missioni «In corso», per i Ranger le stazioni
+              registrate in questa settimana con task Ranger ancora da completare. Non cambia l&apos;ordine e non
+              compare se è zero.
+            </p>
+            <p>
+              Clicca sul numero di un membro nella classifica settimanale per vedere le schede delle sue missioni
+              (Esploratori e Costruttori) o stazioni (Ranger), completate e ancora aperte. Sono in sola lettura, tranne
+              sulla tua pagina e per moderatori e amministratori fuori dalla vista semplice.
+            </p>
+            <p>
+              Clicca sul nome di un membro per aprire la sua scheda NMS, con specializzazione, piattaforme e codice
+              amico. La pagina è di sola lettura.
+            </p>
           </section>
           <section id="servizio-taxi">
             <h2 style={{ color: "#f5c518" }}>

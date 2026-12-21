@@ -16,6 +16,7 @@ import {
 import { readMissions, writeMissions } from "@/lib/missions/store";
 import { isSameSystem, type SystemIdentity } from "@/lib/navigation/detail-links";
 import { stationsApiLimit, stationsApiSystem } from "@/lib/stations/stations-api";
+import { stationPlanet } from "@/lib/stations/station-planet";
 import { sortByCreatedAtDescending } from "@/lib/utils/created-at";
 import { planetOnePortal } from "@/lib/planets/planet-addresses";
 import { withRequestMemo } from "@/lib/storage/request-memo";
@@ -409,17 +410,6 @@ async function readStations(
       availableSpecialties,
     };
   });
-}
-
-// The list sends every station, so each planet carries only what its card and the search read: the Almanac lines and
-// the disc picture. The rest of the response (two thirds of it) stays in the cache.
-function stationPlanet(response: Record<string, unknown> | undefined) {
-  if (!response) return null;
-  const pictures = response.pictures as Record<string, unknown> | null | undefined;
-  return {
-    ...(response.lines === undefined ? {} : { lines: response.lines }),
-    ...(typeof pictures?.disc === "string" ? { pictures: { disc: pictures.disc } } : {}),
-  };
 }
 
 async function cacheStationPlanet(portal: string, galaxy: number) {
