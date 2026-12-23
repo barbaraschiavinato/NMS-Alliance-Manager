@@ -25,6 +25,7 @@ import {
   type SystemAddressValidation,
 } from "@/components/shared/portal-address-field";
 import type { AllianceMember } from "@/lib/members/access-store";
+import { localizedMemberName } from "@/lib/members/former-member";
 import type { MemberSpecialty } from "@/lib/members/member-types";
 import { missionSpecialties, specialtyAlreadyCovered, type MissionSpecialty } from "@/lib/missions/missions";
 import { galaxyNames, galaxyLabel } from "@/lib/planets/galaxies";
@@ -454,12 +455,12 @@ export function MissionForm({
                 {form.stationOwnerMemberId &&
                   !matchingStationOwners.some((station) => station.ownerId === form.stationOwnerMemberId) && (
                     <option value={form.stationOwnerMemberId}>
-                      {form.stationOwnerName || t("common.not_specified")}
+                      {localizedMemberName(form.stationOwnerName ?? "", t) || t("common.not_specified")}
                     </option>
                   )}
                 {matchingStationOwners.map((station) => (
                   <option key={station.ownerId} value={station.ownerId}>
-                    {station.ownerName}
+                    {localizedMemberName(station.ownerName, t)}
                   </option>
                 ))}
               </select>
@@ -478,7 +479,9 @@ export function MissionForm({
                 <option value="">{t("missions.not_assigned")}</option>
                 {form.assignedMemberId &&
                   !members.some((candidate) => candidate.publicId === form.assignedMemberId) && (
-                    <option value={form.assignedMemberId}>{form.assignedTo || t("common.existing_assignment")}</option>
+                    <option value={form.assignedMemberId}>
+                      {localizedMemberName(form.assignedTo, t) || t("common.existing_assignment")}
+                    </option>
                   )}
                 {members.map((candidate) => (
                   <option key={candidate.publicId} value={candidate.publicId}>

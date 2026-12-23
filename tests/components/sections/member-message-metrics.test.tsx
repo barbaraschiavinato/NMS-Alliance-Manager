@@ -71,7 +71,7 @@ describe("MemberList", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Pending1", "Approved1", "Blocked1", "All3"]);
+    ).toEqual(["Pending1", "Approved1", "Frozen1", "All3"]);
     expect(screen.getByRole("tab", { name: "All3" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Showing 3 of 3 users")).toBeInTheDocument();
 
@@ -89,7 +89,7 @@ describe("MemberList", () => {
       filter: "blocked",
     });
     expect(cardNames()).toEqual(["b@example.com"]);
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Approved2", "Blocked1", "All3"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Approved2", "Frozen1", "All3"]);
   });
 
   it("counts the status tabs over the members matching the search", () => {
@@ -205,6 +205,7 @@ describe("MessageList", () => {
 
 describe("MissionMetrics", () => {
   const metricCounts: Record<MissionFilter, number> = {
+    orphaned: 0,
     all: 4,
     in_progress: 1,
     pending: 2,
@@ -235,7 +236,15 @@ describe("MissionMetrics", () => {
   it("handles no missions, in Italian", () => {
     renderWithLocale(
       <MissionMetrics
-        counts={{ all: 0, in_progress: 0, pending: 0, pending_assigned: 0, pending_unassigned: 0, completed: 0 }}
+        counts={{
+          all: 0,
+          in_progress: 0,
+          pending: 0,
+          pending_assigned: 0,
+          pending_unassigned: 0,
+          completed: 0,
+          orphaned: 0,
+        }}
         missions={[]}
       />,
       { locale: "it" },

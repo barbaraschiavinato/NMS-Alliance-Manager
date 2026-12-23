@@ -147,7 +147,9 @@ export function StationList({
                           ? "stations.filter_my_missions"
                           : status === "completed"
                             ? "stations.filter_mission_completed"
-                            : "stations.filter_with_notes",
+                            : status === "orphaned"
+                              ? "stations.filter_orphaned"
+                              : "stations.filter_with_notes",
                   ),
                   count: stationCounts[status],
                   selected: activeStationTab === "all" && stationFilter === status,

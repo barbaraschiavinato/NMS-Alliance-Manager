@@ -19,10 +19,11 @@ import { SystemFacts } from "@/components/shared/system-facts";
 import { almanacStarCount, almanacSystemFacts } from "@/lib/almanac/almanac-facts";
 import { almanacImageUrl } from "@/lib/almanac/almanac-config";
 import type { DetailOrigin } from "@/lib/navigation/detail-links";
+import { formerMemberName, localizedMemberName } from "@/lib/members/former-member";
 
 export type CachedPlanet = Readonly<{ galaxy: number; response: Record<string, unknown> }>;
 export type StationMissionStatus = "none" | "in_progress" | "completed";
-export type StationFilter = "all" | "pending" | "in_progress" | "my_missions" | "completed" | "notes";
+export type StationFilter = "all" | "pending" | "in_progress" | "my_missions" | "completed" | "notes" | "orphaned";
 export type StationEntry = Readonly<{
   portal: string;
   galaxy: number;
@@ -30,6 +31,8 @@ export type StationEntry = Readonly<{
   ownerName?: string;
   ownerNmsName?: string;
   ownerImage?: string;
+  /** Set by the server for moderators: the owner is gone or no longer approved. */
+  orphaned?: boolean;
   createdByMemberId?: string;
   createdAt?: string;
   name?: string;
@@ -95,6 +98,7 @@ export function parseStations(value: unknown): StationEntry[] {
         ...(typeof station.ownerName === "string" ? { ownerName: station.ownerName } : {}),
         ...(typeof station.ownerNmsName === "string" ? { ownerNmsName: station.ownerNmsName } : {}),
         ...(typeof station.ownerImage === "string" ? { ownerImage: station.ownerImage } : {}),
+        ...(station.orphaned === true ? { orphaned: true } : {}),
         ...(typeof station.createdByMemberId === "string" ? { createdByMemberId: station.createdByMemberId } : {}),
         ...(typeof station.createdAt === "string" ? { createdAt: station.createdAt } : {}),
         ...(typeof station.name === "string" ? { name: station.name } : {}),
@@ -129,10 +133,10 @@ export function parsePlanetSystemStatuses(value: unknown): PlanetSystemStatuses 
   );
 }
 
-export function stationOwnerName(station: StationEntry) {
+export function stationOwnerName(station: StationEntry, translate?: (key: string) => string) {
   const profileName = station.ownerName?.trim();
-  if (profileName && !profileName.includes("@")) return profileName;
-  return "Former member";
+  const name = profileName && !profileName.includes("@") ? profileName : formerMemberName;
+  return translate ? localizedMemberName(name, translate) : name;
 }
 
 export function StationOwnerCell({
@@ -144,39 +148,50 @@ export function StationOwnerCell({
   onOpenProfile: (memberId: string) => void;
   ownerLabel: string;
 }>) {
+  const { t } = useLocale();
   const [imageFailed, setImageFailed] = useState(false);
-  const name = stationOwnerName(station);
+  const name = stationOwnerName(station, t);
   const initials = name.slice(0, 2).toUpperCase() || "—";
+  const content = (
+    <>
+      <span
+        aria-hidden="true"
+        className={`assignee-avatar ${station.ownerImage && !imageFailed ? "assignee-avatar-image" : ""}`}
+      >
+        {station.ownerImage && !imageFailed ? (
+          <Image
+            alt=""
+            height={21}
+            onError={() => setImageFailed(true)}
+            src={station.ownerImage}
+            unoptimized
+            width={21}
+          />
+        ) : (
+          initials
+        )}
+      </span>
+      <span className="assignee-name">{name}</span>
+    </>
+  );
 
   return (
     <div className="station-owner-card">
       <small>{ownerLabel}</small>
-      <button
-        aria-label={name}
-        className="assignee-cell mission-member-link station-owner-link"
-        data-tooltip={name}
-        onClick={() => onOpenProfile(station.ownerId)}
-        type="button"
-      >
-        <span
-          aria-hidden="true"
-          className={`assignee-avatar ${station.ownerImage && !imageFailed ? "assignee-avatar-image" : ""}`}
+      {station.orphaned ? (
+        // The owner has no profile to open.
+        <span className="assignee-cell station-owner-link">{content}</span>
+      ) : (
+        <button
+          aria-label={name}
+          className="assignee-cell mission-member-link station-owner-link"
+          data-tooltip={name}
+          onClick={() => onOpenProfile(station.ownerId)}
+          type="button"
         >
-          {station.ownerImage && !imageFailed ? (
-            <Image
-              alt=""
-              height={21}
-              onError={() => setImageFailed(true)}
-              src={station.ownerImage}
-              unoptimized
-              width={21}
-            />
-          ) : (
-            initials
-          )}
-        </span>
-        <span className="assignee-name">{name}</span>
-      </button>
+          {content}
+        </button>
+      )}
     </div>
   );
 }

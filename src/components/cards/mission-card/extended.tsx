@@ -34,6 +34,7 @@ export function MissionCardExtended({
   allianceName,
   onReopen,
   onStart,
+  onLeave,
   mission,
   systemStatuses,
   systemStatusAuthors,
@@ -148,6 +149,11 @@ export function MissionCardExtended({
           <span />
           {t(`common.${mission.priority}`)}
         </span>
+        {mission.orphaned && (
+          <span className="badge badge--orphaned" data-tooltip={t("missions.orphaned_hint")} tabIndex={0}>
+            {t("missions.orphaned_badge")}
+          </span>
+        )}
         <MissionProgress
           readOnlyFloor={systemProgressFloor(statuses, mission.targetSpecialty)}
           editable={canUpdateProgress}
@@ -190,6 +196,7 @@ export function MissionCardExtended({
               onComplete={onComplete}
               onReopen={onReopen}
               onStart={onStart}
+              onLeave={onLeave}
               onCreateRanger={onCreateRangerMission}
               onDeleteMission={onDeleteMission}
               onEdit={onEdit}

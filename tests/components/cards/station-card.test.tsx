@@ -103,6 +103,48 @@ describe("StationCard variants", () => {
     expect(within(item).getByText(portal, { selector: ".station-card-title-copy > code" })).toBeInTheDocument();
   });
 
+  it.each([false, true])("keeps only notes, edit and delete on an orphaned station, simple view %s", (simpleView) => {
+    const { props } = renderStation({
+      station: station({ orphaned: true, note: "Lost note" }),
+      member: makeMember({ publicId: "viewer", role: "moderator", simpleView }),
+      canSeeAll: true,
+      canCreateMissions: true,
+      showMapLink: true,
+    });
+    const item = screen.getByRole("listitem");
+    expect(within(item).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(item).queryByRole("checkbox", { checked: false })).toBeNull();
+    const buttons = within(item)
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("data-tooltip"));
+    expect(buttons).toEqual(["Edit station", "View discoverer notes", "Delete station"]);
+    fireEvent.click(within(item).getByRole("button", { name: /^Edit station/ }));
+    expect(props.onEdit).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(item).getByRole("button", { name: /Remove portal/ }));
+    expect(props.onRemove).toHaveBeenCalledTimes(1);
+    expect(props.onOpenStation).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("shows only the Unavailable ribbon on an orphaned station, simple view %s", (simpleView) => {
+    renderStation(
+      {
+        station: station({ orphaned: true, createdAt: new Date(renderedAt - 1000).toISOString() }),
+        member: makeMember({ publicId: "viewer", role: "moderator", simpleView }),
+        canSeeAll: true,
+        canCreateMissions: true,
+        isAllianceHub: true,
+      },
+      "it",
+    );
+    const item = screen.getByRole("listitem");
+    expect(within(item).getByText("Non disponibile")).toHaveClass("station-unavailable-ribbon");
+    expect(within(item).queryByText("Hub alleanza")).not.toBeInTheDocument();
+    expect(within(item).queryByText("Nuova")).not.toBeInTheDocument();
+    expect(item.querySelectorAll(".station-new-ribbon, .station-mission-create-ribbon")).toHaveLength(1);
+    expect(item).not.toHaveClass("station-can-create-mission");
+    expect(item).toHaveClass("station-is-new");
+  });
+
   it("renders the simple card with the portal code under the title too", () => {
     renderStation({ member: makeMember({ publicId: "viewer", simpleView: true }) });
     const item = screen.getByRole("listitem");

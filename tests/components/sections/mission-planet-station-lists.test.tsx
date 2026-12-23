@@ -53,6 +53,7 @@ beforeEach(() => {
 
 describe("MissionList", () => {
   const missionCounts: Record<MissionFilter, number> = {
+    orphaned: 0,
     all: 3,
     in_progress: 1,
     pending: 2,
@@ -116,6 +117,35 @@ describe("MissionList", () => {
     expect(props.onFilterChange).toHaveBeenCalledWith("in_progress");
     await user.type(screen.getByRole("textbox"), "q");
     expect(props.onSearchChange).toHaveBeenCalledWith("q");
+  });
+
+  it("offers the Orphaned tab to managers only, while some missions are orphaned", async () => {
+    const counts = { ...missionCounts, orphaned: 1 };
+    const { user, props, unmount } = renderMissions({ canManage: true, counts });
+    expect(screen.getByRole("tab", { name: "Orphaned1" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Orphaned1" }));
+    expect(props.onFilterChange).toHaveBeenCalledWith("orphaned");
+    unmount();
+    renderMissions({ canManage: true, counts: missionCounts });
+    expect(screen.queryByRole("tab", { name: /Orphaned/ })).not.toBeInTheDocument();
+  });
+
+  it("hides the Orphaned tab from regular members and names it in Italian", () => {
+    const counts = { ...missionCounts, orphaned: 1 };
+    const { unmount } = renderMissions({ canManage: false, counts });
+    expect(screen.queryByRole("tab", { name: /Orphaned/ })).not.toBeInTheDocument();
+    unmount();
+    renderMissions({ canManage: true, counts }, "it");
+    expect(screen.getByRole("tab", { name: "Orfane1" })).toBeInTheDocument();
+  });
+
+  it("shows a former assignee as Ex membro in Italian", () => {
+    renderMissions(
+      { missions: [makeMission({ id: "gone", title: "Gone", assignedTo: "Former member", assignedMemberId: "x" })] },
+      "it",
+    );
+    expect(screen.getAllByText("Ex membro").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Former member")).not.toBeInTheDocument();
   });
 
   it("paginates missions after 50 and resets after changing filters", async () => {
@@ -559,6 +589,7 @@ describe("StationList", () => {
     ...overrides,
   });
   const stationCounts: Record<StationFilter, number> = {
+    orphaned: 0,
     all: 2,
     pending: 1,
     in_progress: 1,
@@ -629,6 +660,37 @@ describe("StationList", () => {
       "z",
     );
     expect(props.onSearchChange).toHaveBeenCalledWith("z");
+  });
+
+  it("offers the Orphaned tab, in Italian too, and shows orphaned owners without a profile link", async () => {
+    const orphan = station({ name: "Lost", ownerName: "Former member", orphaned: true });
+    const { user, props } = renderStations({
+      canSeeAll: true,
+      stations: [orphan],
+      visibleStations: [orphan],
+      stationCounts: { ...stationCounts, orphaned: 1 },
+      visibleStationFilters: ["all", "orphaned"],
+    });
+    await user.click(screen.getByRole("tab", { name: "Orphaned1" }));
+    expect(props.onFilterChange).toHaveBeenCalledWith("orphaned");
+    expect(screen.getAllByText("Former member").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Former member" })).not.toBeInTheDocument();
+  });
+
+  it("shows the former owner as Ex membro in Italian", () => {
+    const orphan = station({ name: "Lost", ownerName: "Former member", orphaned: true });
+    renderStations(
+      {
+        stations: [orphan],
+        visibleStations: [orphan],
+        stationCounts: { ...stationCounts, orphaned: 1 },
+        visibleStationFilters: ["all", "orphaned"],
+      },
+      "it",
+    );
+    expect(screen.getByRole("tab", { name: "Orfane1" })).toBeInTheDocument();
+    expect(screen.getAllByText("Ex membro").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Former member")).not.toBeInTheDocument();
   });
 
   it("paginates stations after 50 and resets after changing tabs", async () => {

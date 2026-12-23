@@ -55,6 +55,7 @@
 .badge--priority > span { width: 5px; height: 5px; border-radius: 50%; background: #849088; }
 .badge--priority-urgent { color: #ef8067; border-color: #70413b; background: #2b1e1d; }
 .badge--priority-urgent > span { background: #ef8067; }
+.badge--orphaned { color: #e4b478; border-color: #655536; border-style: dashed; background: #2b261b; }
 .badge--priority-high { color: #e4b478; border-color: #655536; background: #2b261b; }
 .badge--priority-high > span { background: #e4b478; }
 .row-action-ranger { color: #5fd68a; }
@@ -136,12 +137,12 @@
 .mission-table-loading .loading-indicator { width: 100%; }
 .mission-table-loading .loading-spinner { margin: 0; }
 .setup-marker { width: 17px; height: 17px; display: grid; place-items: center; border: 1px solid #cbb56f; border-radius: 50%; font-weight: 700; }
-.blocked-status { color: #efb1a3; border-color: #754c45; background: #422f2d; }
+.blocked-status { color: #a9d8ff; border-color: #456a86; background: #223646; }
 .image-preview { min-height: 72px; display: grid; place-items: center; color: #566459; border: 1px dashed #cad4c7; background-color: #f2f6ef; background-position: center; background-repeat: no-repeat; background-size: cover; }
 .logo-preview { width: 72px; height: 72px; }
 .badge--protected { padding: 4px 7px; color: #a4adae; border-color: #354044; background: #1a2124; font-size: 9px; }
-.block-member { color: #d8a24a; }
-.block-member:hover { color: #ffbd59; }
+.freeze-member { color: #7fc8ff; }
+.freeze-member:hover { color: #b5e0ff; }
 .delete-member { color: #ef8067; }
 .empty-admin-members { color: #768277; font-size: 10px; }
 .message-participants strong.current-member { color: var(--lime); }
@@ -154,7 +155,7 @@
 .badge--member-status { padding: 4px 7px; }
 .badge--member-status-pending { color: #e4b478; border-color: #655536; background: #2b261b; }
 .badge--member-status-approved { color: var(--green); border-color: #315b55; background: #192a29; }
-.badge--member-status-blocked { color: #ef8067; border-color: #70413b; background: #2b1e1d; }
+.badge--member-status-blocked { color: #8fd0ff; border-color: #3d6a8c; background: #182a38; }
 .system-status-fieldset { grid-column: 1 / -1; min-width: 0; margin: 0; padding: 0; border: 0; }
 .system-status-fieldset legend { margin-bottom: 7px; color: var(--muted); font-size: 10px; }
 .system-task-tooltip-ranger { --system-task-tooltip-color: #5fd68a; }

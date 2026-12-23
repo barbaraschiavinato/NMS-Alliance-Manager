@@ -162,6 +162,9 @@ export function StationsPage({
   const [adminOpen, setAdminOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const canSeeAll = pageMember.role === "moderator" || pageMember.role === "admin";
+  // Missions pin a station's address, except for an admin editing an orphaned station.
+  const addressLockedByMissions =
+    editingStation?.hasMissions === true && !(editingStation.orphaned === true && pageMember.role === "admin");
   const canCreateMissions = canSeeAll;
   const canCreateOwnSpecialtyMission =
     !canSeeAll && (pageMember.specialty === "explorer" || pageMember.specialty === "builder");
@@ -198,6 +201,7 @@ export function StationsPage({
     my_missions: searchableStations.filter((station) => station.hasAssignedMission).length,
     completed: searchableStations.filter((station) => station.missionStatus === "completed").length,
     notes: searchableStations.filter((station) => Boolean(station.note?.trim())).length,
+    orphaned: searchableStations.filter((station) => station.orphaned).length,
   };
   const visibleStationFilters = (
     [
@@ -206,21 +210,23 @@ export function StationsPage({
       "in_progress",
       ...(canSeeAll ? [] : ["my_missions" as const]),
       "completed",
-      ...(canSeeAll ? ["notes" as const] : []),
+      ...(canSeeAll ? ["notes" as const, "orphaned" as const] : []),
     ] as StationFilter[]
   ).filter((status) => status === "all" || status === stationFilter || stationCounts[status] > 0);
   const statusFilteredStations =
     stationFilter === "all"
       ? searchableStations
-      : stationFilter === "notes"
-        ? canSeeAll
-          ? searchableStations.filter((station) => Boolean(station.note?.trim()))
-          : searchableStations
-        : stationFilter === "my_missions"
-          ? searchableStations.filter((station) => station.hasAssignedMission)
-          : searchableStations.filter(
-              (station) => station.missionStatus === (stationFilter === "pending" ? "none" : stationFilter),
-            );
+      : stationFilter === "orphaned"
+        ? searchableStations.filter((station) => station.orphaned)
+        : stationFilter === "notes"
+          ? canSeeAll
+            ? searchableStations.filter((station) => Boolean(station.note?.trim()))
+            : searchableStations
+          : stationFilter === "my_missions"
+            ? searchableStations.filter((station) => station.hasAssignedMission)
+            : searchableStations.filter(
+                (station) => station.missionStatus === (stationFilter === "pending" ? "none" : stationFilter),
+              );
   const ownDiscoveredStations = stationCandidates.filter((station) => station.ownerId === pageMember.publicId);
   const visibleStations = sortByCreatedAtDescending(
     activeStationTab === "mine" ? ownDiscoveredStations : statusFilteredStations,
@@ -671,7 +677,7 @@ export function StationsPage({
       onOpenProfile={setProfileTarget}
       onOpenStation={(station) => setSelectedStation({ portal: station.portal, galaxy: station.galaxy })}
       onRemove={(station) =>
-        void removeStation(station.portal, station.galaxy, station.ownerId, stationOwnerName(station))
+        void removeStation(station.portal, station.galaxy, station.ownerId, stationOwnerName(station, t))
       }
       onSearchChange={setSearch}
       onTabChange={setActiveStationTab}
@@ -880,7 +886,7 @@ export function StationsPage({
               </button>
             </div>
             <form className="station-add-form" onSubmit={addStation}>
-              {!creatingFromMission && !editingStation?.hasMissions && (
+              {!creatingFromMission && !addressLockedByMissions && (
                 <label className="field station-galaxy-select">
                   <span>{t("stations.galaxy")}</span>
                   <select
@@ -901,7 +907,7 @@ export function StationsPage({
                   </select>
                 </label>
               )}
-              {!creatingFromMission && !editingStation?.hasMissions && (
+              {!creatingFromMission && !addressLockedByMissions && (
                 <SystemAddressField
                   address={portal}
                   galaxy={galaxy}
@@ -975,7 +981,7 @@ export function StationsPage({
                     saving ||
                     generatingNames > 0 ||
                     (!editingStation && validation.valid && !validation.lookup) ||
-                    (!editingStation?.hasMissions && !validation.valid)
+                    (!addressLockedByMissions && !validation.valid)
                   }
                   type="submit"
                 >
@@ -1079,12 +1085,14 @@ export function StationsPage({
           onClose={() => setMissionStation(null)}
           onDelete={async () => undefined}
           onSave={(input) => createMissionFromStation({ ...input, stationOwnerMemberId: missionStation.ownerMemberId })}
-          stationOwners={stations.map((station) => ({
-            portal: station.portal,
-            galaxy: station.galaxy,
-            ownerId: station.ownerId,
-            ownerName: stationOwnerName(station),
-          }))}
+          stationOwners={stations
+            .filter((station) => !station.orphaned)
+            .map((station) => ({
+              portal: station.portal,
+              galaxy: station.galaxy,
+              ownerId: station.ownerId,
+              ownerName: stationOwnerName(station),
+            }))}
         />
       )}
     </div>

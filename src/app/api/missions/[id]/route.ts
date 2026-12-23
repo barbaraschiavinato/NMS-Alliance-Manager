@@ -13,6 +13,7 @@ import { getCurrentMember, hasRole } from "@/lib/auth/authorization";
 import { isValidNmsFriendCode } from "@/lib/members/member-types";
 import { readAllStationPortals, readStationPortals } from "@/lib/stations/stations-store";
 import { readAccessData } from "@/lib/members/access-store";
+import { isOrphanedMission } from "@/lib/members/orphans";
 import { serializeMission } from "@/lib/missions/mission-view";
 import { withRequestMemo } from "@/lib/storage/request-memo";
 import {
@@ -112,6 +113,13 @@ export const PATCH = withRequestMemo(async function PATCH(request: Request, cont
       }
       if (missions[index].status === "completed" && input.status === "completed") {
         return conflict("errors.mission_already_completed");
+      }
+      // A mission that has not started cannot be started while its people are gone or no longer approved.
+      if (
+        missions[index].status === "pending" &&
+        isOrphanedMission(missions[index], (await readAccessData()).members)
+      ) {
+        return conflict("missions.orphaned_mission_unavailable");
       }
       updated = { ...missions[index], ...input };
     }

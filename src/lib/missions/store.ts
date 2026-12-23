@@ -143,6 +143,7 @@ export async function writeMissions(missions: Mission[]): Promise<void> {
     "createdByName",
     "stationOwnerName",
     "assignedTo",
+    "orphaned",
   ]);
   const persistentMissions = missions.map((mission) =>
     Object.fromEntries(Object.entries(mission).filter(([key]) => !derivedFields.has(key))),

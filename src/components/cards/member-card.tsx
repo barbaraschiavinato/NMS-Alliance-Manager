@@ -3,13 +3,13 @@
 import Link from "next/link";
 import {
   ApproveIcon,
-  BlockIcon,
+  FreezeIcon,
   DeleteIcon,
   EditIcon,
   MissionIcon,
   RevokeApprovalIcon,
   StationIcon,
-  UnblockIcon,
+  UnfreezeIcon,
 } from "@/components/shared/icons";
 import { formatNmsFriendCode } from "@/lib/members/member-types";
 import type { AllianceMember, MemberRole, MemberSpecialty, MembershipStatus } from "@/lib/members/member-types";
@@ -136,20 +136,20 @@ function MemberActions({
           aria-label={t("common.unblock_email", { email: member.email })}
           className="member-icon-action approval-button"
           data-tooltip={t("members.unblock_user")}
-          onClick={() => onStatus(member.email, "pending")}
+          onClick={() => onStatus(member.email, "approved")}
           type="button"
         >
-          <UnblockIcon size={14} />
+          <UnfreezeIcon size={14} />
         </button>
       ) : (
         <button
           aria-label={t("common.block_email", { email: member.email })}
-          className="member-icon-action block-member"
+          className="member-icon-action freeze-member"
           data-tooltip={t("members.block_user")}
           onClick={() => onStatus(member.email, "blocked")}
           type="button"
         >
-          <BlockIcon size={14} />
+          <FreezeIcon size={14} />
         </button>
       )}
       {editButton}

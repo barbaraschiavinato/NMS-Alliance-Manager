@@ -9,6 +9,7 @@ import { getMissingAuthConfiguration } from "@/lib/auth/local-auth";
 import { readAccessData } from "@/lib/members/access-store";
 import { isEmailAddress } from "@/lib/members/member-types";
 import { serializeMission } from "@/lib/missions/mission-view";
+import { canSeeOrphanedMission, isOrphanedMission } from "@/lib/members/orphans";
 import { canViewMission, missionWeekStarts, type Mission } from "@/lib/missions/missions";
 import { readMissions } from "@/lib/missions/store";
 import { weeklyMissions, weeklyStations } from "@/lib/missions/weekly-work";
@@ -72,8 +73,11 @@ export default async function MemberWeekRoute({
     start,
   );
   const ofSubject = (mission: Mission) => mission.assignedMemberId === subject.publicId;
-  const completedMissions = isRanger ? [] : missionWork.completed.filter(ofSubject);
-  const openMissions = isRanger || !current ? [] : missionWork.open.filter(ofSubject);
+  // An orphaned mission is only for moderators and its assignee.
+  const shown = (mission: Mission) =>
+    ofSubject(mission) && (!isOrphanedMission(mission, accessData.members) || canSeeOrphanedMission(mission, viewer));
+  const completedMissions = isRanger ? [] : missionWork.completed.filter(shown);
+  const openMissions = isRanger || !current ? [] : missionWork.open.filter(shown);
   const completedStations = isRanger ? stationWork.completed : [];
   const unfinishedStations = isRanger && current ? stationWork.open : [];
 

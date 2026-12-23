@@ -523,12 +523,28 @@ describe("registerMember", () => {
     expect(member.lastLogin).toBe("2026-05-01T12:00:00.000Z");
   });
 
-  it("keeps blocked status and clears approvedAt for non-approved members", async () => {
+  it("keeps the blocked status and the approval of a frozen member, and clears approvedAt for a pending one", async () => {
     const existing = makeMember({ membershipStatus: "blocked", approvedAt: "2026-01-01T00:00:00.000Z", lastLogin: "" });
     seedMembers([existing]);
     const { registerMember } = await load();
     const { member } = await registerMember({ email: existing.email, name: existing.name, image: existing.image });
-    expect(member).toMatchObject({ membershipStatus: "blocked", approvedAt: "", approvedBy: existing.approvedBy });
+    expect(member).toMatchObject({
+      membershipStatus: "blocked",
+      approvedAt: "2026-01-01T00:00:00.000Z",
+      approvedBy: existing.approvedBy,
+    });
+    const waiting = makeMember({
+      membershipStatus: "pending",
+      approvedAt: "2026-01-01T00:00:00.000Z",
+      lastLogin: "",
+    });
+    seedMembers([waiting]);
+    const { member: pending } = await registerMember({
+      email: waiting.email,
+      name: waiting.name,
+      image: waiting.image,
+    });
+    expect(pending).toMatchObject({ membershipStatus: "pending", approvedAt: "" });
   });
 
   it("fills a missing approvedAt for approved members", async () => {
@@ -792,12 +808,40 @@ describe("updateMemberApproval", () => {
     expect((await readAccessData()).members[0]).toEqual(updated);
   });
 
-  it.each(["blocked", "pending"] as const)("clears approval data when setting %s", async (status) => {
+  it("clears approval data when setting pending", async () => {
     const member = makeMember();
     seedMembers([member]);
     const { updateMemberApproval } = await load();
-    expect(await updateMemberApproval(member.email, "admin@example.com", status, "admin")).toMatchObject({
-      membershipStatus: status,
+    expect(await updateMemberApproval(member.email, "admin@example.com", "pending", "admin")).toMatchObject({
+      membershipStatus: "pending",
+      approvedBy: "",
+      approvedAt: "",
+    });
+  });
+
+  it("keeps the approval of a frozen member, so that unfreezing can restore it", async () => {
+    const member = makeMember({ approvedBy: "chief@example.com", approvedAt: "2026-01-01T00:00:00.000Z" });
+    seedMembers([member]);
+    const { updateMemberApproval, registerMember } = await load();
+    expect(await updateMemberApproval(member.email, "admin@example.com", "blocked", "admin")).toMatchObject({
+      membershipStatus: "blocked",
+      approvedBy: "chief@example.com",
+      approvedAt: "2026-01-01T00:00:00.000Z",
+    });
+    // Logging in while frozen does not erase it either.
+    const { member: afterLogin } = await registerMember({ email: member.email, name: "Again", image: "" });
+    expect(afterLogin).toMatchObject({ membershipStatus: "blocked", approvedAt: "2026-01-01T00:00:00.000Z" });
+    expect(await updateMemberApproval(member.email, "mod@example.com", "approved", "admin")).toMatchObject({
+      membershipStatus: "approved",
+      approvedBy: "mod@example.com",
+    });
+  });
+
+  it("does not invent an approval for a member frozen before being approved", async () => {
+    const member = makeMember({ membershipStatus: "pending", approvedBy: "", approvedAt: "" });
+    seedMembers([member]);
+    const { updateMemberApproval } = await load();
+    expect(await updateMemberApproval(member.email, "admin@example.com", "blocked", "admin")).toMatchObject({
       approvedBy: "",
       approvedAt: "",
     });

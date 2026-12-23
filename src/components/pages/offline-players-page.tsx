@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  AlertIcon,
-  CheckIcon,
   DeleteIcon,
   EditIcon,
+  FreezeIcon,
   MissionIcon,
   SearchIcon,
   StationIcon,
+  UnfreezeIcon,
 } from "@/components/shared/icons";
 import { formatNmsFriendCode } from "@/lib/members/member-types";
+import type { MembershipStatus } from "@/lib/members/member-types";
 import type { AllianceMember, AllianceSettings, MemberSpecialty } from "@/lib/members/member-types";
 
 import { Sidebar } from "@/components/layout/sidebar";
@@ -19,6 +20,7 @@ import { Header } from "@/components/layout/header";
 import { Hero, HeroAddButton } from "@/components/layout/hero";
 import { AdminPanel } from "@/components/modals/admin-panel";
 import { MemberProfilePanel } from "@/components/modals/member-profile-panel";
+import { Toast } from "@/components/shared/toast";
 import { LoadingSpinner } from "@/components/shared/loading-spinner";
 import { useLocale } from "@/components/providers/locale-provider";
 import { useNavigationSearchState } from "@/components/shared/navigation-search-reset";
@@ -54,6 +56,8 @@ export function OfflinePlayersPage({
   const [search, setSearch] = useNavigationSearchState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const dismissError = useCallback(() => setError(""), []);
+  const dismissNotice = useCallback(() => setNotice(""), []);
   const [adminOpen, setAdminOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -112,6 +116,26 @@ export function OfflinePlayersPage({
       if (!response.ok) throw new Error(body.error ?? "Link failed.");
       await load();
       setNotice("members.offline_player_linked");
+    } catch (error_: unknown) {
+      setError(error_ instanceof Error ? error_.message : t("errors.update_failed"));
+    }
+  }
+
+  async function setStatus(player: AllianceMember, membershipStatus: MembershipStatus) {
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/admin/members", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: player.email, membershipStatus }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Update failed.");
+      setAll((current) =>
+        current.map((item) => (item.publicId === player.publicId ? { ...item, membershipStatus } : item)),
+      );
+      setNotice(membershipStatus === "blocked" ? "User frozen." : "User approved.");
     } catch (error_: unknown) {
       setError(error_ instanceof Error ? error_.message : t("errors.update_failed"));
     }
@@ -183,18 +207,6 @@ export function OfflinePlayersPage({
                 />
               </label>
             </div>
-            {error && (
-              <p className="form-error">
-                <AlertIcon size={15} />
-                {t(error)}
-              </p>
-            )}
-            {notice && (
-              <p className="address-validation address-valid">
-                <CheckIcon size={14} />
-                {t(notice)}
-              </p>
-            )}
             {loading ? (
               <LoadingSpinner />
             ) : offline.length === 0 ? (
@@ -218,6 +230,11 @@ export function OfflinePlayersPage({
                       <tr key={player.publicId}>
                         <td>
                           <strong>{player.nmsName}</strong>
+                          {player.membershipStatus === "blocked" && (
+                            <span className="badge badge--member-status badge--member-status-blocked">
+                              {t("common.blocked_status_label")}
+                            </span>
+                          )}
                         </td>
                         <td className="member-code-cell">{formatNmsFriendCode(player.nmsCode)}</td>
                         <td>{player.telegramName || "-"}</td>
@@ -262,6 +279,27 @@ export function OfflinePlayersPage({
                                 </option>
                               ))}
                             </select>
+                            {player.membershipStatus === "blocked" ? (
+                              <button
+                                aria-label={t("common.unblock_email", { email: player.nmsName })}
+                                className="member-icon-action approval-button"
+                                data-tooltip={t("members.unblock_user")}
+                                onClick={() => void setStatus(player, "approved")}
+                                type="button"
+                              >
+                                <UnfreezeIcon size={14} />
+                              </button>
+                            ) : (
+                              <button
+                                aria-label={t("common.block_email", { email: player.nmsName })}
+                                className="member-icon-action freeze-member"
+                                data-tooltip={t("members.block_user")}
+                                onClick={() => void setStatus(player, "blocked")}
+                                type="button"
+                              >
+                                <FreezeIcon size={14} />
+                              </button>
+                            )}
                             <button
                               aria-label={t("members.edit_offline_player")}
                               className="member-icon-action"
@@ -291,6 +329,8 @@ export function OfflinePlayersPage({
           </section>
         </main>
       </section>
+      {error && <Toast message={t(error)} onClose={dismissError} tone="error" />}
+      {!error && notice && <Toast autoCloseMs={6000} message={t(notice)} onClose={dismissNotice} />}
       {adminOpen && pageMember.role === "admin" && (
         <AdminPanel onClose={() => setAdminOpen(false)} onSaved={setAllianceSettings} />
       )}

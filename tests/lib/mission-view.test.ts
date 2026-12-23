@@ -103,6 +103,40 @@ describe("serializeMission", () => {
     });
   });
 
+  it("marks missions whose assignee or station owner is gone or unapproved as orphaned", () => {
+    expect(serializeMission(makeMission({ assignedMemberId: "assignee" }), members)).not.toHaveProperty("orphaned");
+    expect(serializeMission(makeMission({ assignedMemberId: "missing" }), members)).toMatchObject({ orphaned: true });
+    expect(serializeMission(makeMission({ stationOwnerMemberId: "gone" }), members)).toMatchObject({ orphaned: true });
+    const pending = makeMember({ publicId: "pending", membershipStatus: "pending" });
+    expect(serializeMission(makeMission({ assignedMemberId: "pending" }), [pending])).toMatchObject({
+      orphaned: true,
+    });
+  });
+
+  it("shows members who are frozen or waiting for approval as former members, not by name", () => {
+    const frozen = makeMember({ publicId: "frozen", nmsName: "FrozenNms", membershipStatus: "blocked" });
+    const waiting = makeMember({ publicId: "waiting", nmsName: "WaitingNms", membershipStatus: "pending" });
+    const result = serializeMission(
+      makeMission({
+        createdByMemberId: "waiting",
+        createdByName: "WaitingNms",
+        stationOwnerMemberId: "frozen",
+        stationOwnerName: "FrozenNms",
+        assignedMemberId: "frozen",
+        assignedTo: "FrozenNms",
+      }),
+      [frozen, waiting],
+    );
+    expect(result).toMatchObject({
+      createdByName: "Former member",
+      stationOwnerName: "Former member",
+      assignedTo: "Former member",
+      orphaned: true,
+      // The ids stay: the server needs them and the assignee check does not depend on the name.
+      assignedMemberId: "frozen",
+    });
+  });
+
   it("does not modify the original mission", () => {
     const mission = makeMission({ createdByName: "gone@example.com" });
     serializeMission(mission, []);

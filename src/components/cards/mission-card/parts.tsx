@@ -17,6 +17,7 @@ import Link from "next/link";
 import { DetailLink } from "@/components/shared/detail-page";
 import type { Mission, MissionSpecialty } from "@/lib/missions/missions";
 import type { AllianceMember } from "@/lib/members/access-store";
+import { formerMemberName, localizedMemberName } from "@/lib/members/former-member";
 import {
   type MissionSystemStatus,
   type PlanetSystemStatusAuthors,
@@ -73,6 +74,7 @@ export function MissionRowAction({
   onComplete,
   onReopen,
   onStart,
+  onLeave,
   tasksDone = true,
   assigneeActionsOnly = false,
 }: Readonly<{
@@ -87,10 +89,14 @@ export function MissionRowAction({
   onComplete: (mission: Mission) => void;
   onReopen: (mission: Mission) => void;
   onStart: (mission: Mission) => void;
+  onLeave?: (mission: Mission) => void;
   tasksDone?: boolean;
   assigneeActionsOnly?: boolean;
 }>) {
   const { t } = useLocale();
+  // A mission that has not started and whose people are gone cannot be started, claimed or used for a request.
+  const unavailable = mission.orphaned === true && mission.status === "pending";
+  const unavailableTooltip = unavailable ? t("missions.orphaned_hint") : undefined;
   const canClaimInDetail =
     !mission.assignedMemberId &&
     !mission.assignedTo.trim() &&
@@ -102,7 +108,8 @@ export function MissionRowAction({
     <button
       aria-label={t(requestTooltipKeys[requestedSpecialty])}
       className={`row-action row-action-${requestedSpecialty}`}
-      data-tooltip={t(requestTooltipKeys[requestedSpecialty])}
+      data-tooltip={unavailableTooltip ?? t(requestTooltipKeys[requestedSpecialty])}
+      disabled={unavailable}
       onClick={() => onCreateRanger(mission)}
       type="button"
     >
@@ -173,9 +180,24 @@ export function MissionRowAction({
     );
   }
   if (mission.assignedMemberId === currentMember.publicId && mission.status === "pending") {
+    // The assignee of an orphaned mission cannot start it, but can give it back.
+    if (unavailable && onLeave) {
+      return (
+        <button
+          className="claim-button claim-button-leave claim-button-leave-pulse mission-action-button"
+          data-tooltip={unavailableTooltip}
+          onClick={() => onLeave(mission)}
+          type="button"
+        >
+          {t("missions.leave_mission")}
+        </button>
+      );
+    }
     return (
       <button
-        className="claim-button claim-button-progress claim-button-start-pulse mission-action-button"
+        className={`claim-button claim-button-progress mission-action-button${unavailable ? "" : " claim-button-start-pulse"}`}
+        data-tooltip={unavailableTooltip}
+        disabled={unavailable}
         onClick={() => onStart(mission)}
         type="button"
       >
@@ -198,7 +220,9 @@ export function MissionRowAction({
   if (!mission.assignedMemberId && !mission.assignedTo.trim()) {
     return (
       <button
-        className="claim-button claim-button-take claim-button-pulse mission-action-button"
+        className={`claim-button claim-button-take mission-action-button${unavailable ? "" : " claim-button-pulse"}`}
+        data-tooltip={unavailableTooltip}
+        disabled={unavailable}
         onClick={() => onClaim(mission)}
         type="button"
       >
@@ -356,12 +380,14 @@ export function AssigneeCell({
     members.find((member) => member.publicId === mission.assignedMemberId) ??
     (mission.assignedMemberId === currentMember.publicId ? currentMember : undefined);
   const image = assignedMember?.image;
-  const name = mission.assignedTo || t("missions.not_assigned");
-  const memberId = mission.assignedMemberId || assignedMember?.publicId;
+  const name = localizedMemberName(mission.assignedTo, t) || t("missions.not_assigned");
+  // A member who is gone or no longer approved has no profile to open.
+  const memberId =
+    mission.assignedTo === formerMemberName ? undefined : mission.assignedMemberId || assignedMember?.publicId;
 
   const content = (
     <>
-      <MemberAvatar image={image} key={image || "fallback"} label={mission.assignedTo || "—"} />
+      <MemberAvatar image={image} key={image || "fallback"} label={name === t("missions.not_assigned") ? "—" : name} />
       <span className="assignee-name">{name}</span>
     </>
   );
@@ -396,7 +422,7 @@ export function DiscovererCell({
   onOpenProfile: (memberId: string, context: MemberMessageContext) => void;
 }>) {
   const { t } = useLocale();
-  const label = name || t("common.not_specified");
+  const label = (name && localizedMemberName(name, t)) || t("common.not_specified");
   const content = (
     <>
       <MemberAvatar image={image} key={image || "fallback"} label={label} />
@@ -404,7 +430,7 @@ export function DiscovererCell({
     </>
   );
 
-  return memberId ? (
+  return memberId && name !== formerMemberName ? (
     <button
       aria-label={label}
       className="assignee-cell mission-member-link"
@@ -694,12 +720,20 @@ export function freeMissionPriority(mission: Mission): "urgent" | "high" | null 
 
 /** Card class that makes the border pulse for free urgent or high-priority missions. */
 export function missionPriorityCardClass(mission: Mission): string {
+  if (mission.orphaned) return "";
   const priority = freeMissionPriority(mission);
   return priority ? ` mission-card-pulse mission-card-pulse-${priority}` : "";
 }
 
 export function NewMissionRibbon({ mission, id }: Readonly<{ mission: Mission; id?: string }>) {
   const { t } = useLocale();
+  // The "Unavailable" ribbon replaces every other one on an orphaned mission.
+  if (mission.orphaned)
+    return (
+      <span className="station-new-ribbon-clip" id={id}>
+        <span className="station-new-ribbon station-unavailable-ribbon">{t("common.unavailable_ribbon")}</span>
+      </span>
+    );
   if (mission.status === "completed")
     return (
       <span className="station-new-ribbon-clip" id={id}>
@@ -746,6 +780,7 @@ export type MissionCardProps = Readonly<{
   onComplete: (mission: Mission) => void;
   onReopen: (mission: Mission) => void;
   onStart: (mission: Mission) => void;
+  onLeave?: (mission: Mission) => void;
   onToggleSystemStatus: (mission: Mission, status: MissionSystemStatus, checked: boolean) => void;
   onUpdateProgress: (mission: Mission, progress: number) => Promise<void>;
   onViewNotes: (mission: Mission) => void;

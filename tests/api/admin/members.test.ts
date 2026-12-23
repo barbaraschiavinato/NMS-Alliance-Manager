@@ -242,11 +242,17 @@ describe("PATCH /api/admin/members", () => {
       expect(stored?.approvedAt).not.toBe("");
     });
 
-    it("clears the approval when a user is blocked", async () => {
+    it("keeps the approval when a user is blocked (frozen), and clears it when set pending", async () => {
       signInAs(cast.moderator);
       expect((await patch({ email: cast.user.email, membershipStatus: "blocked" })).status).toBe(200);
       expect(readMembers().find((member) => member.publicId === cast.user.publicId)).toMatchObject({
         membershipStatus: "blocked",
+        approvedBy: cast.user.approvedBy,
+        approvedAt: cast.user.approvedAt,
+      });
+      expect((await patch({ email: cast.user.email, membershipStatus: "pending" })).status).toBe(200);
+      expect(readMembers().find((member) => member.publicId === cast.user.publicId)).toMatchObject({
+        membershipStatus: "pending",
         approvedBy: "",
         approvedAt: "",
       });

@@ -81,6 +81,8 @@ export type Mission = {
   stationOwnerMemberId?: string;
   assignedTo: string;
   assignedMemberId?: string;
+  /** Derived by the API, never stored: the assignee or the station owner is gone or no longer approved. */
+  orphaned?: boolean;
   targetSpecialty: MissionSpecialty;
   dueDate: string;
   status: MissionStatus;

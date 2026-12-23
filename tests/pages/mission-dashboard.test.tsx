@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MissionDashboard } from "@/components/pages/mission-dashboard";
 import type { Mission } from "@/lib/missions/missions";
 import { defaultAlliance, makeMember } from "../helpers/members";
@@ -53,6 +53,80 @@ function cardTitles(container: HTMLElement, titles: readonly string[]) {
 afterEach(() => {
   window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
+});
+
+describe("MissionDashboard leaving an orphaned mission", () => {
+  beforeEach(() => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+  });
+
+  const orphan = () =>
+    makeMission({
+      id: "lost",
+      title: "Lost mission",
+      assignedMemberId: explorer.publicId,
+      assignedTo: "Scout",
+      status: "pending",
+      orphaned: true,
+    });
+
+  it("asks for confirmation before giving the mission back", async () => {
+    const { requests } = mockFetch(dashboardRoutes([orphan()]));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { user } = renderDashboard(explorer);
+    await user.click(await screen.findByRole("button", { name: t("missions.leave_mission") }));
+    expect(confirm).toHaveBeenCalledWith(t("missions.leave_mission_confirm", { title: "Lost mission" }));
+    expect(requests("DELETE", "/api/missions/lost/claim")).toHaveLength(0);
+    expect(screen.getByText("Lost mission")).toBeInTheDocument();
+  });
+
+  it("lets the assignee give back the mission, which then disappears for them", async () => {
+    const { requests } = mockFetch(
+      dashboardRoutes([orphan()], {
+        "DELETE /api/missions/lost/claim": { ...orphan(), assignedMemberId: "", assignedTo: "" },
+      }),
+    );
+    const { user } = renderDashboard(explorer);
+    await user.click(await screen.findByRole("button", { name: t("missions.leave_mission") }));
+    expect(await screen.findByText(t("missions.mission_left"))).toBeInTheDocument();
+    expect(requests("DELETE", "/api/missions/lost/claim")).toHaveLength(1);
+    expect(screen.queryByText("Lost mission")).not.toBeInTheDocument();
+  });
+
+  it("reports a failed request and lets the assignee try again", async () => {
+    const { requests } = mockFetch(
+      dashboardRoutes([orphan()], {
+        "DELETE /api/missions/lost/claim": vi
+          .fn()
+          .mockReturnValueOnce(json({ error: "Nope." }, 409))
+          .mockReturnValueOnce(json({ error: undefined }, 500))
+          .mockReturnValue({ ...orphan(), assignedMemberId: "", assignedTo: "" }),
+      }),
+    );
+    const { user } = renderDashboard(explorer);
+    const leave = await screen.findByRole("button", { name: t("missions.leave_mission") });
+    await user.click(leave);
+    expect(await screen.findByText(t("Nope."))).toBeInTheDocument();
+    await user.click(leave);
+    expect(await screen.findByText(t("Unable to leave the mission."))).toBeInTheDocument();
+    await user.click(leave);
+    expect(await screen.findByText(t("missions.mission_left"))).toBeInTheDocument();
+    expect(requests("DELETE", "/api/missions/lost/claim")).toHaveLength(3);
+    expect(screen.queryByText("Lost mission")).not.toBeInTheDocument();
+  });
+
+  it("shows the request failure message when the request itself fails", async () => {
+    mockFetch(
+      dashboardRoutes([orphan()], {
+        "DELETE /api/missions/lost/claim": vi.fn().mockImplementation(() => {
+          throw "offline";
+        }),
+      }),
+    );
+    const { user } = renderDashboard(explorer);
+    await user.click(await screen.findByRole("button", { name: t("missions.leave_mission") }));
+    expect(await screen.findByText(t("errors.request_failed"))).toBeInTheDocument();
+  });
 });
 
 describe("MissionDashboard as a normal user", () => {
@@ -627,6 +701,44 @@ describe("MissionDashboard as a moderator", () => {
     await user.click(screen.getByRole("button", { name: t("missions.showing_all") }));
     expect(screen.queryByText("Other")).not.toBeInTheDocument();
     expect(screen.getByText("Mine")).toBeInTheDocument();
+  });
+
+  it("lets moderators filter the orphaned missions and keeps orphaned owners out of the mission form", async () => {
+    const fine = makeMission({ id: "m-fine", title: "Fine" });
+    const orphan = makeMission({
+      id: "m-orphan",
+      title: "Orphan",
+      systemAddress: "1234567890AC",
+      assignedTo: "Former member",
+      assignedMemberId: "gone-member",
+      orphaned: true,
+    });
+    mockFetch(
+      dashboardRoutes([fine, orphan], {
+        "/api/stations": {
+          stations: [
+            { portal: "1234567890AB", galaxy: 0, ownerId: "owner-1", ownerName: "Owner" },
+            { portal: "1234567890AC", galaxy: 0, ownerId: "gone-owner", ownerName: "Former member", orphaned: true },
+          ],
+        },
+      }),
+    );
+    const { user } = renderDashboard(moderator);
+
+    expect(await screen.findByText("Fine")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: new RegExp(t("missions.orphaned")) }));
+    expect(screen.getByText("Orphan")).toBeInTheDocument();
+    expect(screen.queryByText("Fine")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Former member").length).toBeGreaterThan(0);
+    // The orphaned station owner is not a choice: the link to the registered station is only offered for the other one.
+    expect(screen.queryByRole("link", { name: t("missions.open_linked_station") })).not.toBeInTheDocument();
+  });
+
+  it("does not offer the Orphaned tab to members", async () => {
+    mockFetch(dashboardRoutes([makeMission({ orphaned: true })]));
+    renderDashboard(explorer);
+    await screen.findAllByRole("article");
+    expect(screen.queryByRole("tab", { name: new RegExp(t("missions.orphaned")) })).not.toBeInTheDocument();
   });
 
   it("lists urgent and high-priority missions first, newest first otherwise, without status groups", async () => {

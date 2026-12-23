@@ -119,8 +119,8 @@ export {
   Languages as LanguageIcon,
   Check as ApproveIcon,
   CircleX as RevokeApprovalIcon,
-  UserRoundCheck as UnblockIcon,
-  Ban as BlockIcon,
+  Flame as UnfreezeIcon,
+  Snowflake as FreezeIcon,
   Bell as NotificationsIcon,
   UserCheck as MemberNotificationsIcon,
 } from "lucide-react";

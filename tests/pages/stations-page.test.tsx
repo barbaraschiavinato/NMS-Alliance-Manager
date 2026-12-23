@@ -957,6 +957,65 @@ describe("StationsPage filters and panels", () => {
     expect(screen.queryAllByText("Home Base")).toHaveLength(0);
   });
 
+  it("lets moderators filter the orphaned stations, whose owner has no profile to open", async () => {
+    mockFetch(
+      stationRoutes([
+        station(),
+        station({
+          portal: "1234567890AC",
+          name: "Lost Base",
+          ownerId: "gone-owner",
+          ownerName: "Former member",
+          orphaned: true,
+        }),
+      ]),
+    );
+    const { user } = renderStations(moderator);
+
+    expect((await screen.findAllByText("Lost Base")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Home Base").length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("tab", { name: new RegExp(t("stations.filter_orphaned")) }));
+    expect(screen.getAllByText("Lost Base").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText("Home Base")).toHaveLength(0);
+    expect(screen.getAllByText("Former member").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Former member" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["admin", true],
+    ["moderator", false],
+  ] as const)(
+    "lets only admins edit the address of an orphaned station with missions (%s)",
+    async (role, canEditAddress) => {
+      mockFetch(
+        stationRoutes([
+          station({
+            portal: "1234567890AC",
+            name: "Lost Base",
+            ownerId: "gone-owner",
+            ownerName: "Former member",
+            orphaned: true,
+            hasMissions: true,
+          }),
+        ]),
+      );
+      const { user } = renderStations(makeMember({ publicId: "staff-1", nmsName: "Boss", role, simpleView: false }));
+
+      await user.click(
+        await screen.findByRole("button", { name: t("stations.edit_station_portal", { portal: "1234567890AC" }) }),
+      );
+      const dialog = screen.getByRole("dialog", { name: t("stations.edit_station") });
+      expect(within(dialog).queryAllByLabelText(t("stations.galaxy")).length > 0).toBe(canEditAddress);
+    },
+  );
+
+  it("does not offer the Orphaned tab when no station is orphaned", async () => {
+    mockFetch(stationRoutes([station()]));
+    renderStations(moderator);
+    await screen.findAllByText("Home Base");
+    expect(screen.queryByRole("tab", { name: new RegExp(t("stations.filter_orphaned")) })).not.toBeInTheDocument();
+  });
+
   it("keeps the notes filter harmless after the profile drops the moderator role", async () => {
     const { requests } = mockFetch(
       stationRoutes([station({ note: "Bring fuel" }), station({ portal: "1234567890AC", name: "Far Outpost" })], {

@@ -39,4 +39,16 @@ describe("member profile links", () => {
     expect(screen.getByText("Former member")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
+
+  it("translates the former member placeholder, and only that name", () => {
+    renderWithLocale(
+      <p>
+        <MemberProfileLink name="Former member" /> <MemberProfileLink name="Pilot" />
+      </p>,
+      { locale: "it" },
+    );
+    expect(screen.getByText("Ex membro")).toBeInTheDocument();
+    expect(screen.getByText("Pilot")).toBeInTheDocument();
+    expect(screen.queryByText("Former member")).not.toBeInTheDocument();
+  });
 });

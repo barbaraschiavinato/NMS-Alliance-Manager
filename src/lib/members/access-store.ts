@@ -170,7 +170,14 @@ export async function registerMember(identity: Pick<AllianceMember, "email" | "n
   const existingMember = data.members[index];
   const membershipStatus = email === adminEmail ? "approved" : (existingMember?.membershipStatus ?? "pending");
   const approvedBy = email === adminEmail ? email : (existingMember?.approvedBy ?? "");
-  const approvedAt = membershipStatus === "approved" ? existingMember?.approvedAt || new Date().toISOString() : "";
+  const previousApprovedAt = existingMember?.approvedAt ?? "";
+  // A frozen ("blocked") member keeps the approval, so that unfreezing can restore it.
+  const approvedAt =
+    membershipStatus === "approved"
+      ? previousApprovedAt || new Date().toISOString()
+      : membershipStatus === "blocked"
+        ? previousApprovedAt
+        : "";
   const recentlySeen = existingMember && Date.now() - Date.parse(existingMember.lastLogin) < 15 * 60 * 1000;
   if (
     recentlySeen &&
@@ -314,8 +321,14 @@ export async function updateMemberApproval(
   if (!member || member.role === "admin") return null;
   if (actorRole === "moderator" && member.role !== "user") return null;
   member.membershipStatus = membershipStatus;
-  member.approvedBy = membershipStatus === "approved" ? approvedBy.trim().toLowerCase() : "";
-  member.approvedAt = membershipStatus === "approved" ? new Date().toISOString() : "";
+  // Freezing keeps who approved the member and when: unfreezing a member who was approved restores the approval.
+  if (membershipStatus === "approved") {
+    member.approvedBy = approvedBy.trim().toLowerCase();
+    member.approvedAt = new Date().toISOString();
+  } else if (membershipStatus === "pending") {
+    member.approvedBy = "";
+    member.approvedAt = "";
+  }
   await writeAccessData(data);
   return member;
 }

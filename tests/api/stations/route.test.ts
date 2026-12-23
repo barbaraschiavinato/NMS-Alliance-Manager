@@ -353,8 +353,9 @@ describe("GET /api/stations", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     const { stations } = (await response.json()) as { stations: StationView[] };
-    expect(stations).toHaveLength(3);
-    const [base, orphan, assigned] = stations;
+    // The station of a removed member is only for moderators.
+    expect(stations).toHaveLength(2);
+    const [base, assigned] = stations;
     expect(base).toMatchObject({
       ownerId: owner.publicId,
       ownerMemberId: owner.publicId,
@@ -369,7 +370,32 @@ describe("GET /api/stations", () => {
       missionStatus: "in_progress",
       availableSpecialties: ["ranger", "explorer", "other"],
     });
-    expect(orphan).toMatchObject({
+    expect(base).not.toHaveProperty("orphaned");
+    expect(assigned).toMatchObject({
+      hasAssignedMission: true,
+      canOpenOwnSpecialtyMission: true,
+      specialtyMissionId: "M-3",
+      missionStatus: "in_progress",
+    });
+  });
+
+  it("shows moderators the stations of removed or unapproved owners, marked as orphaned", async () => {
+    writeDataFile("stations-v2.json", [
+      { portal: P0, galaxy: 0, ownerId: cast.user.publicId, name: "Base" },
+      { portal: Q0, galaxy: 0, ownerId: "removed-member" },
+      { portal: R0, galaxy: 2, ownerId: cast.pending.publicId },
+    ]);
+    writeDataFile("missions.json", [
+      storedMission({ id: "M-2", systemAddress: Q0, galaxy: 0, targetSpecialty: "all", status: "completed" }),
+    ]);
+    signInAs(cast.moderator);
+    const { stations } = (await (await getStations()).json()) as { stations: StationView[] };
+    expect(stations).toHaveLength(3);
+    const [base, removed, unapproved] = stations;
+    expect(base).not.toHaveProperty("orphaned");
+    expect(removed).toMatchObject({
+      ownerId: "removed-member",
+      orphaned: true,
       ownerName: "Former member",
       ownerNmsName: "",
       planet: null,
@@ -377,15 +403,14 @@ describe("GET /api/stations", () => {
       availableSpecialties: ["other"],
       canOpenOwnSpecialtyMission: false,
     });
-    expect(orphan.ownerId).toBeUndefined();
-    expect(orphan).not.toHaveProperty("ownerMemberId");
-    expect(orphan).not.toHaveProperty("ownerImage");
-    expect(assigned).toMatchObject({
-      hasAssignedMission: true,
-      canOpenOwnSpecialtyMission: true,
-      specialtyMissionId: "M-3",
-      missionStatus: "in_progress",
-    });
+    expect(removed).not.toHaveProperty("ownerMemberId");
+    expect(removed).not.toHaveProperty("ownerImage");
+    expect(unapproved).toMatchObject({ ownerId: cast.pending.publicId, orphaned: true, ownerName: "Former member" });
+    for (const member of [cast.user, cast.simpleAdmin]) {
+      signInAs(member);
+      const visible = (await (await getStations()).json()) as { stations: StationView[] };
+      expect(visible.stations.every((station) => !("orphaned" in station))).toBe(true);
+    }
   });
 
   it.todo(
@@ -623,9 +648,21 @@ describe("DELETE /api/stations", () => {
     }
   });
 
-  it("rejects owners that are not approved members", async () => {
-    signInAs(cast.moderator);
+  it("rejects owners that are not approved members, unless a moderator removes the station", async () => {
+    signInAs(cast.user);
     expect((await remove({ portal: P0, galaxy: 0, ownerId: cast.pending.publicId })).status).toBe(400);
+    signInAs(cast.moderator);
+    expect((await remove({ portal: P0, galaxy: 0, ownerId: cast.pending.publicId })).status).toBe(404);
+  });
+
+  it("lets moderators remove the station of a removed member", async () => {
+    writeDataFile("stations-v2.json", [{ portal: Q0, galaxy: 0, ownerId: "removed-member" }]);
+    signInAs(cast.user);
+    expect((await remove({ portal: Q0, galaxy: 0, ownerId: "removed-member" })).status).toBe(400);
+    expect(storedStations()).toHaveLength(1);
+    signInAs(cast.moderator);
+    expect((await remove({ portal: Q0, galaxy: 0, ownerId: "removed-member" })).status).toBe(200);
+    expect(storedStations()).toHaveLength(0);
   });
 
   it("forbids users and simple-view admins from removing someone else's station", async () => {
@@ -700,7 +737,61 @@ describe("PATCH /api/stations", () => {
   it("rejects owners that are not approved members", async () => {
     signInAs(cast.moderator);
     expect((await patch(patchBody({ ownerId: cast.pending.publicId }))).status).toBe(400);
+    signInAs(cast.user);
     expect((await patch(patchBody({ currentOwnerId: "unknown" }))).status).toBe(400);
+  });
+
+  it("lets moderators give the station of a removed member to an approved one", async () => {
+    writeDataFile("stations-v2.json", [{ portal: Q0, galaxy: 0, ownerId: "removed-member", name: "Old" }]);
+    const body = patchBody({
+      currentPortal: Q0,
+      portal: Q0,
+      currentOwnerId: "removed-member",
+      ownerId: cast.user.publicId,
+    });
+    signInAs(cast.user);
+    expect((await patch(body)).status).toBe(400);
+    signInAs(cast.moderator);
+    expect((await patch({ ...body, ownerId: "removed-member" })).status).toBe(400);
+    expect((await patch(body)).status).toBe(200);
+    expect(storedStations()).toEqual([expect.objectContaining({ portal: Q0, ownerId: cast.user.publicId })]);
+  });
+
+  it("lets only admins move an orphaned station that has missions, taking its missions along", async () => {
+    writeDataFile("stations-v2.json", [{ portal: Q0, galaxy: 0, ownerId: "removed-member", name: "Old" }]);
+    writeDataFile("missions.json", [
+      storedMission({ id: "M-1", systemAddress: Q0, galaxy: 0, stationOwnerMemberId: "removed-member" }),
+      storedMission({ id: "M-2", systemAddress: P0, galaxy: 0, stationOwnerMemberId: cast.user.publicId }),
+      storedMission({ id: "M-3", systemAddress: Q0, galaxy: 0, stationOwnerMemberId: cast.moderator.publicId }),
+    ]);
+    const body = patchBody({
+      currentPortal: Q0,
+      currentOwnerId: "removed-member",
+      portal: R0,
+      galaxy: 2,
+      ownerId: cast.user.publicId,
+    });
+    signInAs(cast.moderator);
+    expect((await patch(body)).status).toBe(409);
+    signInAs(cast.admin);
+    expect((await patch(body)).status).toBe(200);
+    expect(storedStations()).toEqual([expect.objectContaining({ portal: R0, galaxy: 2, ownerId: cast.user.publicId })]);
+    const missions =
+      readDataFile<{ id: string; systemAddress: string; galaxy: number; stationOwnerMemberId: string }[]>(
+        "missions.json",
+      );
+    expect(missions.find((mission) => mission.id === "M-1")).toMatchObject({
+      systemAddress: R0,
+      galaxy: 2,
+      stationOwnerMemberId: cast.user.publicId,
+    });
+    expect(missions.find((mission) => mission.id === "M-2")).toMatchObject({ systemAddress: P0, galaxy: 0 });
+    // A mission of the same station that belongs to another owner follows the address, not the owner.
+    expect(missions.find((mission) => mission.id === "M-3")).toMatchObject({
+      systemAddress: R0,
+      galaxy: 2,
+      stationOwnerMemberId: cast.moderator.publicId,
+    });
   });
 
   it("forbids users and simple-view admins from editing or giving away stations", async () => {

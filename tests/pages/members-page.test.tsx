@@ -114,7 +114,25 @@ describe("MembersPage", () => {
     expect(screen.getByText(t("members.no_users_match_this_filter"))).toBeInTheDocument();
   });
 
-  it("approves, blocks and changes roles", async () => {
+  it("puts an approved member back to pending with the revoke button", async () => {
+    const { requests } = mockFetch({
+      "GET /api/admin/members": [pending, approved],
+      "PATCH /api/admin/members": { ok: true },
+    });
+    const { user } = renderMembers();
+    await user.click(
+      await screen.findByRole("button", {
+        name: t("auth.revoke_approval_for_email", { email: "approved@example.com" }),
+      }),
+    );
+    expect(await screen.findByText(t("User is pending approval."))).toBeInTheDocument();
+    expect(requests("PATCH", "/api/admin/members")[0].body).toEqual({
+      email: "approved@example.com",
+      membershipStatus: "pending",
+    });
+  });
+
+  it("approves, freezes and changes roles", async () => {
     const { requests } = mockFetch({
       "GET /api/admin/members": [pending, approved],
       "PATCH /api/admin/members": { ok: true },
@@ -131,12 +149,17 @@ describe("MembersPage", () => {
     });
 
     await user.click(screen.getByRole("button", { name: t("common.block_email", { email: "approved@example.com" }) }));
-    expect(await screen.findByText(t("User blocked."))).toBeInTheDocument();
+    expect(await screen.findByText(t("User frozen."))).toBeInTheDocument();
 
     await user.click(
       screen.getByRole("button", { name: t("common.unblock_email", { email: "approved@example.com" }) }),
     );
-    expect(await screen.findByText(t("User is pending approval."))).toBeInTheDocument();
+    // The member was approved before the freeze, so unfreezing approves them again.
+    expect(await screen.findAllByText(t("User approved."))).not.toHaveLength(0);
+    expect(requests("PATCH", "/api/admin/members")[2].body).toEqual({
+      email: "approved@example.com",
+      membershipStatus: "approved",
+    });
 
     await user.selectOptions(
       screen.getByRole("combobox", { name: t("members.role_for_email", { email: "pending@example.com" }) }),

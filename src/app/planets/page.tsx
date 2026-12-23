@@ -7,6 +7,7 @@ import { getCurrentMember, hasRole } from "@/lib/auth/authorization";
 import { readAccessData } from "@/lib/members/access-store";
 import { readAllStationPortals, readStationPortals } from "@/lib/stations/stations-store";
 import { readMissions } from "@/lib/missions/store";
+import { canSeeOrphanedMission, isOrphanedMission, isOrphanedStation } from "@/lib/members/orphans";
 import { loadPlanetDestinations, newestSystems } from "@/lib/planets/planet-destinations";
 import { planetSystemsPageSize } from "@/lib/navigation/pagination";
 
@@ -32,7 +33,7 @@ export default async function PlanetsRoute() {
   if (member.membershipStatus !== "approved") return <PendingApproval member={member} />;
 
   const canManage = hasRole(member, "moderator");
-  const [missions, stations] = await Promise.all([
+  const [storedMissions, storedStations] = await Promise.all([
     readMissions(),
     canManage || member.specialty === "explorer" || member.specialty === "builder" || member.specialty === "ranger"
       ? readAllStationPortals()
@@ -40,6 +41,13 @@ export default async function PlanetsRoute() {
           entries.map((station) => ({ ...station, ownerId: member.publicId })),
         ),
   ]);
+  // Orphaned stations are only for moderators; an orphaned mission also stays with its assignee.
+  const missions = storedMissions.filter(
+    (mission) => !isOrphanedMission(mission, accessData.members) || canSeeOrphanedMission(mission, member),
+  );
+  const stations = canManage
+    ? storedStations
+    : storedStations.filter((station) => !isOrphanedStation(station, accessData.members));
   // With many stations the page is sent with the first systems only, read from the cache; everything else follows in
   // the same response, as the promise resolves.
   const twoSteps = stations.length > planetSystemsPageSize;
