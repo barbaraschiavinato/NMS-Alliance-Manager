@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { MemberCardDialog } from "@/components/modals/member-card-dialog";
 import { useLocale } from "@/components/providers/locale-provider";
+import { localizedMemberName } from "@/lib/members/former-member";
 
 export function MemberProfileLink({
   memberId,
@@ -12,6 +13,7 @@ export function MemberProfileLink({
 }: Readonly<{ memberId?: string; name: string; current?: boolean }>) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
+  const label = localizedMemberName(name, t);
   return (
     <>
       <strong className={current ? "current-member" : undefined}>
@@ -22,10 +24,10 @@ export function MemberProfileLink({
             onClick={() => setOpen(true)}
             type="button"
           >
-            {name}
+            {label}
           </button>
         ) : (
-          name
+          label
         )}
       </strong>
       {open &&

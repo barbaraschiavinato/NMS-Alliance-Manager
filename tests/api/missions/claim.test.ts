@@ -6,7 +6,7 @@ import { corruptDataFile, readStoredMissions, resetData, seedMissions, storedMis
 
 vi.mock("@/auth", async () => (await import("../../helpers/auth")).authMock);
 
-const { POST } = await import("@/app/api/missions/[id]/claim/route");
+const { DELETE, POST } = await import("@/app/api/missions/[id]/claim/route");
 
 const explorer = makeMember({ specialty: "explorer" });
 const builder = makeMember({ specialty: "builder" });
@@ -16,6 +16,7 @@ const simpleAdmin = makeMember({ role: "admin", specialty: "builder", simpleView
 const mission = storedMission({ targetSpecialty: "explorer", status: "pending" });
 const forAll = storedMission({ targetSpecialty: "all", systemAddress: "02A1B2C3D4E5" });
 
+const leave = (id: string) => DELETE(jsonRequest(`/api/missions/${id}/claim`, "DELETE"), routeParams({ id }));
 const claim = (id: string) => POST(jsonRequest(`/api/missions/${id}/claim`, "POST"), routeParams({ id }));
 
 beforeEach(() => {
@@ -26,6 +27,13 @@ beforeEach(() => {
 });
 
 describe("POST /api/missions/[id]/claim", () => {
+  it("does not let anyone claim a free mission whose station owner is gone", async () => {
+    seedMissions([{ ...forAll, stationOwnerMemberId: "removed-member" }]);
+    signInAs(explorer);
+    expect((await claim(forAll.id)).status).toBe(409);
+    expect(readStoredMissions().find((stored) => stored.id === forAll.id)).toMatchObject({ status: "pending" });
+  });
+
   it("requires a session", async () => {
     expect((await claim(mission.id)).status).toBe(401);
   });
@@ -113,5 +121,50 @@ describe("POST /api/missions/[id]/claim", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     signInAs(explorer);
     expect((await claim(mission.id)).status).toBe(503);
+  });
+});
+
+describe("DELETE /api/missions/[id]/claim", () => {
+  const owned = { ...forAll, assignedMemberId: explorer.publicId, assignedTo: "Scout", status: "pending" as const };
+
+  it("requires a session and an existing mission", async () => {
+    expect((await leave(owned.id)).status).toBe(401);
+    signInAs(explorer);
+    expect((await leave("missing")).status).toBe(404);
+  });
+
+  it("lets the assignee give back an orphaned mission that has not started", async () => {
+    seedMissions([{ ...owned, stationOwnerMemberId: "removed-member" }]);
+    signInAs(explorer);
+    const response = await leave(owned.id);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ id: owned.id, assignedMemberId: "", assignedTo: "" });
+    const stored = readStoredMissions().find((item) => item.id === owned.id);
+    expect(stored).toMatchObject({ status: "pending" });
+    expect(stored?.assignedMemberId || stored?.assignedTo).toBeFalsy();
+  });
+
+  it("refuses everyone but the assignee, started missions and missions that are not orphaned", async () => {
+    seedMissions([{ ...owned, stationOwnerMemberId: "removed-member" }]);
+    signInAs(builder);
+    expect((await leave(owned.id)).status).toBe(403);
+    signInAs(moderator);
+    expect((await leave(owned.id)).status).toBe(403);
+
+    seedMissions([{ ...owned, status: "in_progress", stationOwnerMemberId: "removed-member" }]);
+    signInAs(explorer);
+    expect((await leave(owned.id)).status).toBe(409);
+
+    seedMissions([owned]);
+    expect((await leave(owned.id)).status).toBe(409);
+    expect(readStoredMissions().find((stored) => stored.id === owned.id)).toMatchObject({
+      assignedMemberId: explorer.publicId,
+    });
+  });
+
+  it("reports an unreadable store", async () => {
+    corruptDataFile("missions.json");
+    signInAs(explorer);
+    expect((await leave(owned.id)).status).toBe(503);
   });
 });

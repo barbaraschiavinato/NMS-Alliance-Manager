@@ -48,7 +48,7 @@ Colori delle specializzazioni:
 1. Accedi con Google.
 2. L'account parte come **in attesa di approvazione**. Finché un moderatore o un admin non lo approva puoi solo completare il profilo ed uscire.
 3. Quando l'account viene approvato, se l'alleanza ha attivato l'avviso ricevi un'**email** all'indirizzo Google con cui hai fatto l'accesso (solo per l'approvazione, non per altri cambi di stato). Puoi anche semplicemente riaccedere.
-4. Se l'accesso viene bloccato, compare un messaggio con l'invito a contattare i moderatori.
+4. Se l'accesso viene congelato, compare un messaggio con l'invito a contattare i moderatori. Il congelamento è reversibile: i dati dell'utente (stazioni, missioni, farm, pet) restano, ma finché è congelato stazioni e missioni risultano orfane e l'utente non compare in classifica. Scongelandolo, l'utente torna approvato e ritrova subito stazioni e missioni.
 
 **Profilo.** Si apre dall'header ed è modificabile solo dal proprietario. Contiene:
 - nome in gioco;
@@ -139,6 +139,8 @@ Se il sistema della stazione ospita un **buco nero**, un'**Interfaccia Atlas** o
 
 Le card stazione dello stesso sistema e della stessa galassia dell'hub configurato dall'amministratore mostrano il ribbon rosso **Hub alleanza** in alto a sinistra, al posto di **New**. Il confronto ignora il primo glifo del portale, che identifica il pianeta.
 
+Quando un membro viene eliminato, o non è più approvato, le sue stazioni restano nell'archivio ma diventano **orfane**: solo moderatori e admin (fuori dalla vista semplice) le vedono, in **Tutte** e nel tab **Orfane** (compare solo se ce ne sono), con il proprietario indicato come **Ex membro** e senza profilo da aprire. Sulla scheda restano soltanto le note e i pulsanti **Modifica** ed **Elimina** (niente titolo cliccabile, spunte, creazione di missioni o mappa): possono modificarla per assegnarla a un altro membro approvato, o eliminarla se non ha missioni collegate. Solo gli admin (fuori dalla vista semplice) possono modificare di una stazione orfana anche galassia e indirizzo del portale, anche se ha missioni: le missioni collegate si spostano con la stazione. Per gli altri membri non esistono finché il proprietario non viene approvato di nuovo.
+
 Un codice portale che inizia con `0` indica il primo pianeta: immagini e caratteristiche Almanac sono quelle del pianeta 1 dello stesso sistema e della stessa galassia; il codice registrato resta invariato. L'elenco riutilizza i dati già archiviati, senza richiedere nuovamente quelli completi. Quando Almanac impone una pausa per il limite di richieste, i dati già disponibili restano utilizzabili e quelli mancanti possono essere temporaneamente non disponibili.
 
 Il **titolo** della scheda stazione (nome, galassia e dati del sistema) apre una pagina dedicata con i blocchi **Stazione**, **Missioni associate**, **Sistema e pianeti**, **Farm collegate** e **Pet collegati** (questi ultimi solo se nel sistema ci sono farm o pet). Il blocco **Missioni associate** appare solo se ci sono missioni e le mostra direttamente, senza tab, ricerca o paginazione. Solo in questo dettaglio sono visibili tutte le missioni dello stesso sistema e della stessa galassia, anche di altre specializzazioni o assegnate ad altri. **Inizia** e **Completa** sono disponibili solo sulle missioni assegnate a te; **Prendi in carico** compare sulle missioni libere per la tua specializzazione o per tutti. Le missioni di altre specializzazioni o assegnate ad altri non mostrano azioni operative. Le azioni di gestione di moderatori e admin restano invariate. Nella pagina **Missioni** restano i consueti filtri di visibilità e la possibilità di prendere in carico le missioni compatibili. **Torna alle stazioni** riapre l'elenco principale.
@@ -166,6 +168,7 @@ L'azione di eliminazione, quando consentita, è sempre l'ultima, dopo modifica e
 - Sulle missioni assegnate a te, anche completate, il pulsante con la matita permette di modificare **nome**, **obiettivo**, **nome del sistema** e **note**. Indirizzo, tipo, assegnatario, priorità e stato non si cambiano da lì.
 - Nelle missioni non assegnate a te, se ci sono delle note, il pulsante **note** le mostra in sola lettura. In quelle assegnate a te c'è solo la matita, da cui leggi e modifichi le note.
 - Chi ha completato una missione può riaprirla.
+- Le missioni il cui assegnatario o il proprietario della stazione è stato eliminato, o non è più approvato, sono **orfane**: solo moderatori e admin (fuori dalla vista semplice) le vedono, nell'elenco e nel tab **Orfane** (compare solo se ce ne sono). Per gli altri membri sono nascoste anche nei dettagli di stazione e missione, nei Pianeti e nelle schede della Classifica; la stazione continua però a risultare coperta per le specializzazioni di quelle missioni. **Eccezione:** chi ha la missione assegnata la vede comunque, con il contrassegno **Orfana** (il tooltip spiega il motivo), e può aprirne il dettaglio e proseguire il lavoro; la stazione orfana resta invece nascosta, quindi il dettaglio mostra la missione senza il blocco stazione. Il nome di chi non è più approvato (eliminato, congelato o in attesa) appare come **Ex membro**, anche come scopritore o assegnatario, senza profilo da aprire. Se la missione orfana non è ancora iniziata, i pulsanti Inizia, Prendi in carico e Richiedi sono disattivati; a chi ce l'ha assegnata compare invece un pulsante rosso che pulsa, **Lascia missione** (chiede conferma): la missione torna libera e sparisce dalla sua vista.
 
 <a id="dettaglio-pianeta"></a>
 
@@ -299,7 +302,7 @@ Gli admin, fuori dalla vista semplice, gestiscono i canali e il chat ID del grup
 Vedi la sezione [Concetti generali](#1-concetti-generali).
 
 ## 5. Cose che non si possono fare in vista semplice
-- Approvare, bloccare o cambiare ruolo agli utenti.
+- Approvare, congelare o cambiare ruolo agli utenti.
 - Creare, modificare o cancellare missioni qualsiasi, o assegnarle ad altri (sulle missioni assegnate a te puoi modificare solo i testi).
 - Registrare stazioni per altri o modificare quelle altrui.
 - Esportare le stazioni o le farm in Excel.

@@ -167,9 +167,9 @@ export function notifyMemberRegistered(memberId: string) {
 
 const statusAlerts: Record<string, { title: string; actor: string } | undefined> = {
   "pending>approved": { title: "Utente approvato", actor: "Approvato da" },
-  "blocked>approved": { title: "Utente sbloccato", actor: "Sbloccato da" },
-  "pending>blocked": { title: "Utente bloccato", actor: "Bloccato da" },
-  "approved>blocked": { title: "Utente bloccato", actor: "Bloccato da" },
+  "blocked>approved": { title: "Utente scongelato", actor: "Scongelato da" },
+  "pending>blocked": { title: "Utente congelato", actor: "Congelato da" },
+  "approved>blocked": { title: "Utente congelato", actor: "Congelato da" },
   "approved>pending": { title: "Utente rimesso in attesa", actor: "Modificato da" },
   "blocked>pending": { title: "Utente rimesso in attesa", actor: "Modificato da" },
 };

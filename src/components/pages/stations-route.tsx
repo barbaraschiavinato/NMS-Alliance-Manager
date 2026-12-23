@@ -11,6 +11,7 @@ import { notFound } from "next/navigation";
 import { findMissionStation, isSameSystem, parseStationId, parseDetailOrigin } from "@/lib/navigation/detail-links";
 import { loadPlanetDestinations } from "@/lib/planets/planet-destinations";
 import { canViewMission } from "@/lib/missions/missions";
+import { canSeeOrphanedMission, isOrphanedMission, isOrphanedStation } from "@/lib/members/orphans";
 
 export async function renderStationsRoute({
   searchParams,
@@ -49,7 +50,7 @@ export async function renderStationsRoute({
   if (!member) return <LoginScreen allianceLogoUrl={allianceLogoUrl} allianceName={allianceName} />;
   if (member.membershipStatus !== "approved") return <PendingApproval member={member} />;
 
-  const [missions, stations] = await Promise.all([
+  const [storedMissions, storedStations] = await Promise.all([
     readMissions(),
     member.role === "admin" ||
     member.role === "moderator" ||
@@ -61,6 +62,14 @@ export async function renderStationsRoute({
           entries.map((station) => ({ ...station, ownerId: member.publicId })),
         ),
   ]);
+  // Orphaned stations are only for moderators; an orphaned mission also stays with its assignee.
+  const seesOrphans = hasRole(member, "moderator");
+  const missions = storedMissions.filter(
+    (mission) => !isOrphanedMission(mission, accessData.members) || canSeeOrphanedMission(mission, member),
+  );
+  const stations = seesOrphans
+    ? storedStations
+    : storedStations.filter((station) => !isOrphanedStation(station, accessData.members));
   const detailMission =
     missionDetailId === undefined ? undefined : missions.find((mission) => mission.id === missionDetailId);
   const missionStation = detailMission ? findMissionStation(detailMission, stations) : undefined;

@@ -131,6 +131,51 @@ describe("MissionCard variants", () => {
     expect(screen.getByText("System", { selector: ".mission-card-system-text" })).toBeInTheDocument();
   });
 
+  it.each([false, true])("marks an orphaned mission with a badge, simple view %s", (simpleView) => {
+    renderMissionCard({
+      currentMember: makeMember({ publicId: "me", simpleView }),
+      mission: mission({ orphaned: true }),
+    });
+    expect(screen.getByText("Orphaned")).toHaveAttribute("data-tooltip", expect.stringContaining("no longer"));
+  });
+
+  it("shows a former assignee and discoverer by placeholder, without a profile to open", () => {
+    const { props } = renderMissionCard(
+      {
+        mission: mission({
+          assignedMemberId: "gone-1",
+          assignedTo: "Former member",
+          stationOwnerMemberId: "gone-2",
+          stationOwnerName: "Former member",
+          orphaned: true,
+        }),
+      },
+      "it",
+    );
+    expect(screen.getAllByText("Ex membro")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Ex membro" })).not.toBeInTheDocument();
+    expect(props.onOpenProfile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a free urgent mission", { priority: "urgent" as const }],
+    ["a completed mission", { status: "completed" as const }],
+    ["a free mission", {}],
+  ])("shows only the Unavailable ribbon on an orphaned mission: %s", (_name, overrides) => {
+    const { container } = renderMissionCard({ mission: mission({ orphaned: true, ...overrides }) }, "it");
+    expect(screen.getByText("Non disponibile")).toHaveClass("station-unavailable-ribbon");
+    expect(container.querySelectorAll(".station-new-ribbon")).toHaveLength(1);
+    expect(screen.getByRole("article")).not.toHaveClass("mission-card-pulse");
+  });
+
+  it("shows no orphaned badge on an ordinary mission, and names it in Italian", () => {
+    const { unmount } = renderMissionCard({ mission: mission() });
+    expect(screen.queryByText("Orphaned")).not.toBeInTheDocument();
+    unmount();
+    renderMissionCard({ mission: mission({ orphaned: true }) }, "it");
+    expect(screen.getByText("Orfana")).toBeInTheDocument();
+  });
+
   it("renders the simple card for the simple view", () => {
     const { container } = renderMissionCard({
       currentMember: makeMember({ publicId: "me", simpleView: true }),
@@ -452,6 +497,57 @@ describe("MissionCard row actions", () => {
     });
     await user.click(screen.getByRole("button", { name: label }));
     expect(props.onCreateRangerMission).toHaveBeenCalledWith(target);
+  });
+
+  it("disables the start, claim and request buttons of an orphaned mission that has not started", () => {
+    const { unmount } = renderMissionCard({
+      mission: assignedToMe({ status: "pending", orphaned: true }),
+      requestedSpecialty: () => "ranger",
+      canManage: false,
+    });
+    expect(screen.getByRole("button", { name: "Start mission" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start mission" })).not.toHaveClass("claim-button-start-pulse");
+    unmount();
+    const claim = renderMissionCard({ mission: mission({ orphaned: true }) });
+    expect(screen.getByRole("button", { name: "Claim" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Claim" })).not.toHaveClass("claim-button-pulse");
+    claim.unmount();
+    renderMissionCard({
+      mission: mission({ orphaned: true }),
+      canManage: true,
+      requestedSpecialty: () => "ranger",
+    });
+    expect(screen.getByRole("button", { name: "Request Ranger intervention" })).toBeDisabled();
+    // Moderators keep editing and deleting, to reassign or remove the mission.
+    expect(screen.getByRole("button", { name: /^Edit/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Delete/ })).toBeEnabled();
+  });
+
+  it("lets the assignee leave an orphaned mission that has not started instead of starting it", () => {
+    const onLeave = vi.fn();
+    const { props } = renderMissionCard({
+      mission: assignedToMe({ status: "pending", orphaned: true }),
+      onLeave,
+    });
+    expect(screen.queryByRole("button", { name: "Start mission" })).not.toBeInTheDocument();
+    const leave = screen.getByRole("button", { name: "Leave mission" });
+    expect(leave).toBeEnabled();
+    // Red and pulsing, like the other call-to-action buttons.
+    expect(leave).toHaveClass("claim-button-leave", "claim-button-leave-pulse");
+    fireEvent.click(leave);
+    expect(onLeave).toHaveBeenCalledWith(props.mission);
+  });
+
+  it("keeps Start for an assignee whose mission is not orphaned, even with a leave handler", () => {
+    renderMissionCard({ mission: assignedToMe({ status: "pending" }), onLeave: vi.fn() });
+    expect(screen.getByRole("button", { name: "Start mission" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Leave mission" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the buttons of an orphaned mission that is already in progress", () => {
+    renderMissionCard({ mission: assignedToMe({ status: "in_progress", orphaned: true }) });
+    // The orphan notice belongs only to the buttons that cannot be used because the mission has not started.
+    expect(screen.getByRole("button", { name: "Complete mission" })).not.toHaveAttribute("data-tooltip");
   });
 
   it("keeps the request button on a locked completed mission of the assignee", () => {

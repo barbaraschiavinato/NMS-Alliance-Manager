@@ -152,3 +152,11 @@ These branches can't be reached with the current types and call sites, so they a
 ## C-alsv38: `--lime` and `--amber` are the same orange (2026-11-10)
 
 `src/styles/base.css:40` and `:42`: both variables are `#ff8400`. `--lime` is used as the primary accent (own stations, focus outlines) and `--amber` elsewhere, but the names no longer describe the colour and nothing tells which one new code should use. Either merge them into one token or give `--lime` its own value again. Left alone while moving the section colours to `--accent-*` tokens, because changing either would change the look.
+
+## C-rnrpt9: A hidden orphaned station still blocks its portal for regular members (2026-12-23)
+
+`src/app/api/stations/route.ts` (POST, `stations.some(... portal && galaxy)`, around line 91): the duplicate check reads every station, including orphaned ones, which regular members cannot see. A member who tries to register the portal of an orphaned station gets "this portal is already in the list" with no station to point at, and the portal stays blocked until a moderator deletes or reassigns it. Consider a clearer message for non-staff, or letting staff know there is a clash.
+
+## C-p96bet: Moving an orphaned station (admin) leaves the data keyed by its old portal (2026-12-23)
+
+`src/app/api/stations/route.ts` (PATCH, `adminMovesOrphan`): the station and its missions move to the new portal and galaxy, but the system status checkboxes (`planet-system-status-store`, keyed by portal and galaxy) and the planet visit marks stay under the old key. The new address starts without them and the old entries remain as dead data. Moving them would need a rename in those stores.

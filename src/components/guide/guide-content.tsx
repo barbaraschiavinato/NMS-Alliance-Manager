@@ -1066,6 +1066,12 @@ export async function GuideContent({
                 <strong className="guide-tab-name">{translate("it", "stations.filter_mission_completed")}</strong>:
                 stazioni con missioni collegate, tutte completate.
               </li>
+              <li>
+                <strong className="guide-tab-name">{translate("it", "stations.filter_orphaned")}</strong>: solo per
+                moderatori e admin fuori dalla vista semplice, e solo se ce ne sono: stazioni il cui proprietario è
+                stato eliminato o non è più approvato (indicato come «Ex membro»). Si possono assegnare a un altro
+                membro o eliminare; gli altri membri non le vedono.
+              </li>
             </ul>
             <h4 id="stazioni-lista-ranger" style={{ color: "#5fd68a" }}>
               Ranger
@@ -1170,6 +1176,14 @@ export async function GuideContent({
               <li>
                 <strong className="guide-tab-name">{translate("it", "missions.status_completed")}</strong>: missioni
                 concluse da te.
+              </li>
+              <li>
+                <strong className="guide-tab-name">{translate("it", "missions.orphaned")}</strong>: solo per moderatori
+                e admin fuori dalla vista semplice, e solo se ce ne sono: missioni il cui assegnatario o il proprietario
+                della stazione è stato eliminato o non è più approvato (indicato come «Ex membro»). Gli altri membri non
+                le vedono, tranne chi ha la missione assegnata: la vede con il contrassegno «Orfana». Finché non è
+                iniziata i pulsanti di avvio sono disattivati e al suo posto c&apos;è «Lascia missione», che la
+                restituisce.
               </li>
             </ul>
             <h4 id="missioni-lista-esploratori" style={{ color: "#4d9bff" }}>

@@ -7,6 +7,7 @@ import { getCurrentMember } from "@/lib/auth/authorization";
 import { readAccessData } from "@/lib/members/access-store";
 import { readMissions } from "@/lib/missions/store";
 import { stationHasMissionOpportunity } from "@/lib/missions/station-mission-availability";
+import { isOrphanedStation } from "@/lib/members/orphans";
 import { readAllStationPortals, readStationPortals } from "@/lib/stations/stations-store";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ export default async function StationMapRoute({
     member.specialty === "explorer" ||
     member.specialty === "builder" ||
     member.specialty === "ranger";
-  const [missions, stations] = await Promise.all([
+  const [missions, storedStations] = await Promise.all([
     readMissions(),
     seesAllStations
       ? readAllStationPortals()
@@ -52,6 +53,10 @@ export default async function StationMapRoute({
         ),
   ]);
   const canManage = member.role === "admin" || member.role === "moderator";
+  // Stations whose owner is gone or no longer approved are only for moderators.
+  const stations = canManage
+    ? storedStations
+    : storedStations.filter((station) => !isOrphanedStation(station, accessData.members));
   const ownerName = (ownerId: string) => {
     const owner = accessData.members.find((candidate) => candidate.publicId === ownerId);
     return owner?.nmsName || owner?.name || "";

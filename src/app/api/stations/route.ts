@@ -5,6 +5,8 @@ import { lookupAlmanacPlanet, lookupAlmanacPlanets } from "@/lib/almanac/almanac
 import { readAlmanacResponse, readAlmanacResponses } from "@/lib/almanac/almanac-store";
 import { coveredSpecialties, decodePortalAddress, isDifferentPlanetInSameSystem } from "@/lib/missions/missions";
 import { availableMissionSpecialties } from "@/lib/missions/station-mission-availability";
+import { formerMemberName } from "@/lib/members/former-member";
+import { isOrphanedStation } from "@/lib/members/orphans";
 import { isEmailAddress } from "@/lib/members/member-types";
 import {
   addStationPortal,
@@ -138,9 +140,12 @@ export const DELETE = withRequestMemo(async function DELETE(request: Request) {
   try {
     const accessData = await readAccessData();
     const isModerator = hasRole(member, "moderator");
-    const ownerMember = accessData.members.find(
-      (candidate) => candidate.publicId === (ownerId || member.publicId) && candidate.membershipStatus === "approved",
+    const requestedOwnerId = ownerId || member.publicId;
+    const approvedOwner = accessData.members.find(
+      (candidate) => candidate.publicId === requestedOwnerId && candidate.membershipStatus === "approved",
     );
+    // A moderator may also remove a station whose owner is gone or no longer approved.
+    const ownerMember = approvedOwner ?? (isModerator ? { publicId: requestedOwnerId } : undefined);
     if (!ownerMember) return badRequest("stations.error_invalid_station_owner");
     if (!isModerator && ownerMember.publicId !== member.publicId) {
       return forbidden("stations.error_cannot_remove_another_member_s_station");
@@ -213,9 +218,11 @@ export const PATCH = withRequestMemo(async function PATCH(request: Request) {
 
   try {
     const access = await readAccessData();
-    const currentOwner = access.members.find(
+    const approvedCurrentOwner = access.members.find(
       (candidate) => candidate.publicId === currentOwnerId && candidate.membershipStatus === "approved",
     );
+    // A moderator may also edit a station whose owner is gone or no longer approved, to give it a new owner.
+    const currentOwner = approvedCurrentOwner ?? (isModerator ? { publicId: currentOwnerId } : undefined);
     const owner = access.members.find(
       (candidate) => candidate.publicId === ownerId && candidate.membershipStatus === "approved",
     );
@@ -236,11 +243,14 @@ export const PATCH = withRequestMemo(async function PATCH(request: Request) {
     if (!currentStation) {
       return notFound("stations.error_station_not_found_in_owner_archive");
     }
-    const hasAssociatedMission = missions.some(
-      (mission) => mission.systemAddress.toUpperCase() === currentPortal && mission.galaxy === currentGalaxy,
-    );
+    const isMissionOfStation = (mission: { systemAddress: string; galaxy: number }) =>
+      mission.systemAddress.toUpperCase() === currentPortal && mission.galaxy === currentGalaxy;
+    const hasAssociatedMission = missions.some(isMissionOfStation);
+    // An admin may change everything on an orphaned station, even with missions: they move with it.
+    const adminMovesOrphan = hasRole(member, "admin") && !approvedCurrentOwner;
     if (
       hasAssociatedMission &&
+      !adminMovesOrphan &&
       (portal !== currentPortal ||
         galaxy !== currentGalaxy ||
         (!isModerator && owner.publicId !== currentOwner.publicId))
@@ -262,7 +272,9 @@ export const PATCH = withRequestMemo(async function PATCH(request: Request) {
       return conflict("stations.this_portal_is_already_in_the_selected_owner_s_list");
     }
     const conflictsWithRegisteredPlanet = [
-      ...missions.map((mission) => ({ portal: mission.systemAddress, galaxy: mission.galaxy })),
+      ...missions
+        .filter((mission) => !(adminMovesOrphan && isMissionOfStation(mission)))
+        .map((mission) => ({ portal: mission.systemAddress, galaxy: mission.galaxy })),
       ...stations
         .filter(
           (station) =>
@@ -291,15 +303,17 @@ export const PATCH = withRequestMemo(async function PATCH(request: Request) {
     if (!updated) {
       return conflict("stations.error_station_missing_or_portal_already_saved");
     }
-    if (currentOwner.publicId !== owner.publicId) {
+    const moved = portal !== currentPortal || galaxy !== currentGalaxy;
+    if (currentOwner.publicId !== owner.publicId || moved) {
       await writeMissions(
-        missions.map((mission) =>
-          mission.stationOwnerMemberId === currentOwner.publicId &&
-          mission.systemAddress.toUpperCase() === currentPortal &&
-          mission.galaxy === currentGalaxy
-            ? { ...mission, stationOwnerMemberId: owner.publicId }
-            : mission,
-        ),
+        missions.map((mission) => {
+          if (!isMissionOfStation(mission)) return mission;
+          return {
+            ...mission,
+            ...(mission.stationOwnerMemberId === currentOwner.publicId ? { stationOwnerMemberId: owner.publicId } : {}),
+            ...(moved ? { systemAddress: portal, galaxy } : {}),
+          };
+        }),
       );
     }
     if (new URL(request.url).searchParams.get("cacheOnly") !== "1") await cacheStationPlanet(portal, galaxy);
@@ -329,14 +343,19 @@ async function readStations(
     member.specialty === "explorer" ||
     member.specialty === "builder" ||
     member.specialty === "ranger";
+  const accessData = await readAccessData();
+  // Only moderators see the stations whose owner is gone or no longer approved ("orphaned"); they can reassign them.
+  const showOrphans = hasRole(member, "moderator");
   const visibleStations = canViewAllStations
-    ? await readAllStationPortals()
+    ? (await readAllStationPortals()).filter(
+        (station) => showOrphans || !isOrphanedStation(station, accessData.members),
+      )
     : (await readStationPortals(member.publicId)).map((station) => ({ ...station, ownerId: member.publicId }));
   // Filter before any Almanac work, so a detail view only pays for its own system.
   const selected = system ? visibleStations.filter((station) => isSameSystem(station, system)) : visibleStations;
   // Newest first, as the list shows them.
   const stations = limit ? sortByCreatedAtDescending(selected).slice(0, limit) : selected;
-  const [missions, accessData] = await Promise.all([readMissions(), readAccessData()]);
+  const missions = await readMissions();
   const almanacByPortal = await readAlmanacResponses(
     stations.map((station) => station.portal),
     cacheOnly,
@@ -389,8 +408,9 @@ async function readStations(
 
     return {
       ...station,
-      ownerId: owner?.publicId,
-      ownerName: [owner?.nmsName, owner?.name].find((value) => value && !isEmailAddress(value)) || "Former member",
+      ownerId: station.ownerId,
+      ...(owner ? {} : { orphaned: true }),
+      ownerName: [owner?.nmsName, owner?.name].find((value) => value && !isEmailAddress(value)) || formerMemberName,
       ownerNmsName: owner?.nmsName ?? "",
       ...(owner?.publicId ? { ownerMemberId: owner.publicId } : {}),
       ...(owner?.image ? { ownerImage: owner.image } : {}),

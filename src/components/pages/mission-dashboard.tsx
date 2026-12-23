@@ -64,7 +64,8 @@ async function fetchStationOwners(url: string): Promise<StationOwnerOption[]> {
   return body.stations.flatMap((value): StationOwnerOption[] => {
     if (!value || typeof value !== "object") return [];
     const station = value as Record<string, unknown>;
-    return typeof station.portal === "string" &&
+    return station.orphaned !== true &&
+      typeof station.portal === "string" &&
       typeof station.galaxy === "number" &&
       typeof station.ownerId === "string" &&
       typeof station.ownerName === "string"
@@ -83,6 +84,7 @@ function missionCounts(missions: Mission[]) {
     pending_assigned: waitingMissions.filter(isAssigned).length,
     pending_unassigned: waitingMissions.filter((mission) => !isAssigned(mission)).length,
     completed: missions.filter((mission) => mission.status === "completed").length,
+    orphaned: missions.filter((mission) => mission.orphaned).length,
   };
 }
 
@@ -279,6 +281,7 @@ export function MissionDashboard({
     const chronological = sortByCreatedAtDescending(
       searchedMissions.filter((mission) => {
         if (filter === "all") return true;
+        if (filter === "orphaned") return Boolean(mission.orphaned);
         const isAssigned = Boolean(mission.assignedMemberId || mission.assignedTo.trim());
         if (filter === "pending_assigned") return mission.status === "pending" && isAssigned;
         if (filter === "pending_unassigned") return mission.status === "pending" && !isAssigned;
@@ -352,6 +355,17 @@ export function MissionDashboard({
     const claimed = body as Mission;
     updateMissions((current) => current.map((item) => (item.id === claimed.id ? claimed : item)));
     setNotice("Mission claimed.");
+  }
+
+  async function leaveMission(mission: Mission) {
+    if (!window.confirm(t("missions.leave_mission_confirm", { title: mission.title }))) return;
+    const response = await fetch(`/api/missions/${mission.id}/claim`, { method: "DELETE" });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error ?? "Unable to leave the mission.");
+    const released = body as Mission;
+    // Once given back, an orphaned mission is hidden from the former assignee (staff never see this button).
+    updateMissions((current) => current.filter((item) => item.id !== released.id));
+    setNotice("Mission left.");
   }
 
   async function completeMission(mission: Mission) {
@@ -543,6 +557,11 @@ export function MissionDashboard({
         }
         onStart={(mission) =>
           void startMission(mission).catch((error: unknown) =>
+            setNotice(error instanceof Error ? error.message : t("errors.request_failed")),
+          )
+        }
+        onLeave={(mission) =>
+          void leaveMission(mission).catch((error: unknown) =>
             setNotice(error instanceof Error ? error.message : t("errors.request_failed")),
           )
         }

@@ -83,7 +83,7 @@ describe("MemberCard", () => {
     expect(screen.getByText("Nome NMS da completare")).toBeInTheDocument();
     expect(screen.getByText("Da completare")).toBeInTheDocument();
     expect(screen.getAllByText("Da selezionare")).toHaveLength(2);
-    expect(screen.getByText("Bloccato")).toBeInTheDocument();
+    expect(screen.getByText("Congelato")).toBeInTheDocument();
     expect(screen.getByText("Z")).toBeInTheDocument();
   });
 
@@ -122,7 +122,7 @@ describe("MemberCard", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("lets a moderator approve, block, edit and delete a pending user", async () => {
+  it("lets a moderator approve, freeze, edit and delete a pending user", async () => {
     const member = managed({ membershipStatus: "pending" });
     const { user, onStatus, onEdit, onDelete } = renderCard(member);
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
@@ -130,7 +130,7 @@ describe("MemberCard", () => {
 
     await user.click(screen.getByRole("button", { name: "Approve nova@example.com" }));
     expect(onStatus).toHaveBeenCalledWith("nova@example.com", "approved");
-    await user.click(screen.getByRole("button", { name: "Block nova@example.com" }));
+    await user.click(screen.getByRole("button", { name: "Freeze nova@example.com" }));
     expect(onStatus).toHaveBeenCalledWith("nova@example.com", "blocked");
     await user.click(screen.getByRole("button", { name: "Edit user profile" }));
     expect(onEdit).toHaveBeenCalledWith(member);
@@ -145,11 +145,34 @@ describe("MemberCard", () => {
     expect(screen.queryByRole("button", { name: /^Approve/ })).not.toBeInTheDocument();
   });
 
-  it("offers unblocking for blocked users", async () => {
+  it("offers unfreezing for frozen users", async () => {
     const { user, onStatus } = renderCard(managed({ membershipStatus: "blocked" }));
-    expect(screen.queryByRole("button", { name: /^Block/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Unblock nova@example.com" }));
-    expect(onStatus).toHaveBeenCalledWith("nova@example.com", "pending");
+    expect(screen.queryByRole("button", { name: /^Freeze/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Unfreeze nova@example.com" }));
+    // Unfreezing always restores full access.
+    expect(onStatus).toHaveBeenCalledWith("nova@example.com", "approved");
+  });
+
+  it("approves a frozen member again even without a stored approval date", async () => {
+    const { user, onStatus } = renderCard(managed({ membershipStatus: "blocked", approvedAt: "", approvedBy: "" }));
+    await user.click(screen.getByRole("button", { name: "Unfreeze nova@example.com" }));
+    expect(onStatus).toHaveBeenCalledWith("nova@example.com", "approved");
+  });
+
+  it("names the freeze actions in Italian, with a snowflake and a flame", () => {
+    const { unmount, container } = renderCard(managed({ membershipStatus: "approved" }), { locale: "it" });
+    expect(screen.getByRole("button", { name: "Congela nova@example.com" })).toHaveAttribute(
+      "data-tooltip",
+      "Congela utente",
+    );
+    expect(container.querySelector(".freeze-member svg.lucide-snowflake")).not.toBeNull();
+    unmount();
+    const frozen = renderCard(managed({ membershipStatus: "blocked" }), { locale: "it" });
+    expect(screen.getByRole("button", { name: "Scongela nova@example.com" })).toHaveAttribute(
+      "data-tooltip",
+      "Scongela utente",
+    );
+    expect(frozen.container.querySelector("svg.lucide-flame")).not.toBeNull();
   });
 
   it("lets an admin change the role of a user", async () => {

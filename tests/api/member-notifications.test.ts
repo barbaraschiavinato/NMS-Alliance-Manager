@@ -166,9 +166,9 @@ describe("member notification alerts", () => {
   });
 
   it.each([
-    ["approved", "blocked", "Utente bloccato", "Bloccato da: Chief (@chief_nms)"],
-    ["blocked", "approved", "Utente sbloccato", "Sbloccato da: Chief (@chief_nms)"],
-    ["pending", "blocked", "Utente bloccato", "Bloccato da: Chief"],
+    ["approved", "blocked", "Utente congelato", "Congelato da: Chief (@chief_nms)"],
+    ["blocked", "approved", "Utente scongelato", "Scongelato da: Chief (@chief_nms)"],
+    ["pending", "blocked", "Utente congelato", "Congelato da: Chief"],
     ["approved", "pending", "Utente rimesso in attesa", "Modificato da: Chief"],
     ["blocked", "pending", "Utente rimesso in attesa", "Modificato da: Chief"],
   ] as const)("announces a status change from %s to %s", async (from, to, title, actorLine) => {

@@ -86,6 +86,81 @@ describe("GET /api/missions", () => {
     expect(body).toHaveLength(Object.keys(missions).length);
   });
 
+  describe("orphaned missions", () => {
+    const orphan = storedMission({
+      title: "Orphan",
+      targetSpecialty: "all",
+      systemAddress: OTHER_PORTAL,
+      stationOwnerMemberId: "removed-member",
+    });
+    const orphanAssigned = storedMission({
+      title: "Orphan assigned",
+      targetSpecialty: "explorer",
+      systemAddress: THIRD_PORTAL,
+      assignedMemberId: "removed-member",
+    });
+    const scopedGet = (query: string) => GET(new Request(`http://localhost/api/missions?${query}`));
+
+    beforeEach(() => {
+      seedMissions([...Object.values(missions), orphan, orphanAssigned]);
+      seedStations([
+        { portal: OTHER_PORTAL, galaxy: 0, ownerId: builder.publicId },
+        { portal: THIRD_PORTAL, galaxy: 0, ownerId: builder.publicId },
+      ]);
+    });
+
+    it("shows them to moderators only, marked as orphaned", async () => {
+      signInAs(moderator);
+      const body = (await (await GET()).json()) as Mission[];
+      expect(body.filter((mission) => mission.orphaned).map((mission) => mission.title)).toEqual([
+        "Orphan",
+        "Orphan assigned",
+      ]);
+      for (const member of [explorer, builder, simpleAdmin]) {
+        signInAs(member);
+        const visible = (await (await GET()).json()) as Mission[];
+        expect(visible.map((mission) => mission.title)).not.toContain("Orphan");
+        expect(visible.map((mission) => mission.title)).not.toContain("Orphan assigned");
+        expect(visible.some((mission) => "orphaned" in mission)).toBe(false);
+      }
+    });
+
+    it("keeps an orphaned mission, marked as such, for the member it is assigned to", async () => {
+      const mine = storedMission({
+        title: "Orphan mine",
+        targetSpecialty: "explorer",
+        systemAddress: OTHER_PORTAL,
+        assignedMemberId: explorer.publicId,
+        stationOwnerMemberId: "removed-member",
+      });
+      seedMissions([...Object.values(missions), orphan, mine]);
+      signInAs(explorer);
+      const list = (await (await GET()).json()) as Mission[];
+      expect(list.find((mission) => mission.title === "Orphan mine")).toMatchObject({ orphaned: true });
+      expect(list.map((mission) => mission.title)).not.toContain("Orphan");
+      const detail = await scopedGet(`detailMission=${encodeURIComponent(mine.id)}`);
+      expect(detail.status).toBe(200);
+      // Without the orphaned station, only the missions the member could see anyway come with it.
+      expect(((await detail.json()) as Mission[]).map((mission) => mission.title).sort()).toEqual([
+        "Explorer",
+        "Orphan mine",
+      ]);
+      signInAs(builder);
+      expect((await scopedGet(`detailMission=${encodeURIComponent(mine.id)}`)).status).toBe(404);
+    });
+
+    it("leaves them out of the associated missions of a station and of a mission detail for regular members", async () => {
+      signInAs(explorer);
+      const station = await scopedGet(`stationPortal=${OTHER_PORTAL}&galaxy=0`);
+      expect(((await station.json()) as Mission[]).map((mission) => mission.title)).not.toContain("Orphan");
+      expect((await scopedGet(`detailMission=${encodeURIComponent(orphan.id)}`)).status).toBe(404);
+      signInAs(moderator);
+      const managed = await scopedGet(`stationPortal=${OTHER_PORTAL}&galaxy=0`);
+      expect(((await managed.json()) as Mission[]).map((mission) => mission.title)).toContain("Orphan");
+      expect((await scopedGet(`detailMission=${encodeURIComponent(orphan.id)}`)).status).toBe(200);
+    });
+  });
+
   it("treats a simple-view admin as a user", async () => {
     signInAs(simpleAdmin);
     const titles = ((await (await GET()).json()) as Mission[]).map((mission) => mission.title);

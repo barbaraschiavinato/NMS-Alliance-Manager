@@ -19,7 +19,7 @@ function updateNotice(update: { membershipStatus: MembershipStatus } | { role: M
     return `Role updated: ${role}.`;
   }
   if (update.membershipStatus === "approved") return "User approved.";
-  if (update.membershipStatus === "blocked") return "User blocked.";
+  if (update.membershipStatus === "blocked") return "User frozen.";
   return "User is pending approval.";
 }
 

@@ -128,6 +128,42 @@ describe("OfflinePlayersPage", () => {
     expect(requests("DELETE", "/api/admin/members")[1].body).toEqual({ email: "offline-o1@offline" });
   });
 
+  it("freezes and unfreezes an offline player, reporting failures", async () => {
+    const { requests } = mockFetch({
+      "GET /api/admin/members": [ghost, shade],
+      "PATCH /api/admin/members": vi
+        .fn()
+        .mockReturnValueOnce(json({}, 500))
+        .mockImplementationOnce(() => {
+          throw "offline";
+        })
+        .mockReturnValue({ ok: true }),
+    });
+    const { user } = renderOffline();
+
+    const freeze = await screen.findByRole("button", { name: t("common.block_email", { email: "Ghost" }) });
+    await user.click(freeze);
+    expect(await screen.findByText(t("Update failed."))).toBeInTheDocument();
+    await user.click(freeze);
+    expect(await screen.findByText(t("errors.update_failed"))).toBeInTheDocument();
+    await user.click(freeze);
+    expect(await screen.findByText(t("User frozen."))).toBeInTheDocument();
+    expect(screen.getByText(t("common.blocked_status_label"))).toBeInTheDocument();
+    expect(requests("PATCH", "/api/admin/members")[2].body).toEqual({
+      email: "offline-o1@offline",
+      membershipStatus: "blocked",
+    });
+
+    await user.click(screen.getByRole("button", { name: t("common.unblock_email", { email: "Ghost" }) }));
+    expect(await screen.findByText(t("User approved."))).toBeInTheDocument();
+    expect(requests("PATCH", "/api/admin/members")[3].body).toEqual({
+      email: "offline-o1@offline",
+      membershipStatus: "approved",
+    });
+    expect(screen.queryByText(t("common.blocked_status_label"))).not.toBeInTheDocument();
+    expect(screen.getByText(shade.nmsName)).toBeInTheDocument();
+  });
+
   it("creates an offline player with an optional friend code", async () => {
     const created = makeMember({ publicId: "o3", nmsName: "Newbie", nmsCode: "", offline: true, specialty: "ranger" });
     const { requests } = mockFetch({ "GET /api/admin/members": [], "POST /api/admin/members": created });

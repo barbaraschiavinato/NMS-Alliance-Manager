@@ -124,6 +124,15 @@ describe("PATCH /api/missions/[id]", () => {
       expect(readStoredMissions()[0]).toMatchObject({ status: "completed", progress: 100, title: "Original" });
     });
 
+    it("does not start a pending mission whose station owner is gone, but lets it go on once started", async () => {
+      seedMissions([{ ...mission, status: "pending", progress: 0, stationOwnerMemberId: "removed-member" }]);
+      signInAs(explorer);
+      expect((await patch(mission.id, { status: "in_progress", progress: 0 })).status).toBe(409);
+      expect(readStoredMissions()[0]).toMatchObject({ status: "pending" });
+      seedMissions([{ ...mission, status: "in_progress", stationOwnerMemberId: "removed-member" }]);
+      expect((await patch(mission.id, { status: "in_progress", progress: 40 })).status).toBe(200);
+    });
+
     it("rejects completing a mission twice with 409", async () => {
       seedMissions([{ ...mission, status: "completed", progress: 100 }]);
       signInAs(explorer);

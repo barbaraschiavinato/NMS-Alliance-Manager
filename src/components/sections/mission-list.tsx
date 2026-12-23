@@ -18,7 +18,7 @@ import { Pagination, usePagination } from "@/components/shared/pagination";
 import { listPageSize } from "@/lib/navigation/pagination";
 import type { DetailOrigin } from "@/lib/navigation/detail-links";
 
-export type MissionFilter = "all" | MissionStatus | "pending_assigned" | "pending_unassigned";
+export type MissionFilter = "all" | MissionStatus | "pending_assigned" | "pending_unassigned" | "orphaned";
 type MissionCounts = Record<MissionFilter, number>;
 const missionFilterLabels: Record<MissionFilter, string> = {
   all: "common.all",
@@ -27,6 +27,7 @@ const missionFilterLabels: Record<MissionFilter, string> = {
   pending_assigned: "missions.pending_assigned",
   pending_unassigned: "missions.pending_unassigned",
   completed: "missions.status_completed",
+  orphaned: "missions.orphaned",
 };
 
 export function MissionList({
@@ -47,6 +48,7 @@ export function MissionList({
   onComplete,
   onReopen,
   onStart,
+  onLeave,
   requestedSpecialty,
   onCreateRangerMission,
   onToggleSystemStatus,
@@ -82,6 +84,7 @@ export function MissionList({
   onComplete: (mission: Mission) => void;
   onReopen: (mission: Mission) => void;
   onStart: (mission: Mission) => void;
+  onLeave?: (mission: Mission) => void;
   requestedSpecialty: (mission: Mission) => MissionSpecialty | null;
   onCreateRangerMission: (mission: Mission) => void;
   onToggleSystemStatus: (mission: Mission, status: MissionSystemStatus, checked: boolean) => void;
@@ -161,7 +164,16 @@ export function MissionList({
       {!compact && (
         <div className="toolbar sticky-list-controls">
           <Tabs
-            items={(["all", "in_progress", "pending_assigned", "pending_unassigned", "completed"] as MissionFilter[])
+            items={(
+              [
+                "all",
+                "in_progress",
+                "pending_assigned",
+                "pending_unassigned",
+                "completed",
+                ...(canManage ? ["orphaned" as const] : []),
+              ] as MissionFilter[]
+            )
               .filter((item) => item === "all" || item === filter || counts[item] > 0)
               .map((item) => ({
                 key: item,
@@ -219,6 +231,7 @@ export function MissionList({
             onComplete={onComplete}
             onReopen={onReopen}
             onStart={onStart}
+            onLeave={onLeave}
             onDeleteMission={onDeleteMission}
             onEdit={onEdit}
             onOpenPlanet={onOpenPlanet}

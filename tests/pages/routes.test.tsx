@@ -2076,3 +2076,118 @@ describe("planets route with many stations", () => {
     expect(logError).toHaveBeenCalledWith("Unable to load all planets", expect.any(Error));
   });
 });
+
+describe("orphaned stations and missions", () => {
+  // Their owner is not an approved member: only moderators and admins see them.
+  const orphanStation: OwnedStationPortal = { portal: "1234567890AD", galaxy: 0, ownerId: "gone-owner" };
+  const orphanMission = () =>
+    makeMission({ id: "orphan-mission", systemAddress: "1234567890AD", stationOwnerMemberId: "gone-owner" });
+
+  beforeEach(() => {
+    vi.mocked(readAllStationPortals).mockResolvedValue([...stationList, orphanStation]);
+    vi.mocked(readMissions).mockResolvedValue([orphanMission()]);
+  });
+
+  it("does not open the station details of an orphaned station for members", async () => {
+    const open = () => StationDetailRoute({ params: Promise.resolve({ id: stationId(orphanStation) }) });
+    signIn(user);
+    await expect(open()).rejects.toThrow("NEXT_NOT_FOUND");
+    signIn(moderator);
+    expect((await open()).type).toBe(StationsPage);
+  });
+
+  it("counts the orphaned stations of the Stations page for moderators only", async () => {
+    signIn(user);
+    expect(props(await StationsRoute({ searchParams: Promise.resolve({}) })).sidebarStationCount).toBe(2);
+    signIn(moderator);
+    expect(props(await StationsRoute({ searchParams: Promise.resolve({}) })).sidebarStationCount).toBe(3);
+  });
+
+  it("does not open the details of an orphaned mission for members", async () => {
+    const open = () => MissionDetailRoute({ params: Promise.resolve({ id: "orphan-mission" }) });
+    signIn(user);
+    await expect(open()).rejects.toThrow("NEXT_NOT_FOUND");
+    signIn(moderator);
+    expect(props(await open())).toMatchObject({ detail: { missionId: "orphan-mission" } });
+  });
+
+  it("leaves orphaned stations out of the planets and the map for members", async () => {
+    vi.mocked(lookupAlmanacPlanets).mockImplementation(
+      async (targets) =>
+        new Map(
+          targets.map(({ portal, galaxy }) => [
+            `${portal}:${galaxy}`,
+            { planet: { lines: { headline: { word: "Verdant" } }, pictures: { disc: "/p.png" } }, failed: false },
+          ]),
+        ),
+    );
+    const planetIds = async () =>
+      (props(await PlanetsRoute()).planets as { id: string }[]).map((planet) => planet.id.split(":")[0]);
+    signIn(user);
+    expect(await planetIds()).not.toContain("1234567890AD");
+    expect((props(await StationMapRoute()).stations as { portal: string }[]).map((s) => s.portal)).not.toContain(
+      "1234567890AD",
+    );
+    signIn(moderator);
+    expect(await planetIds()).toContain("1234567890AD");
+    expect((props(await StationMapRoute()).stations as { portal: string }[]).map((s) => s.portal)).toContain(
+      "1234567890AD",
+    );
+  });
+
+  it("lets the assignee open an orphaned mission, without the orphaned station", async () => {
+    vi.mocked(readMissions).mockResolvedValue([{ ...orphanMission(), assignedMemberId: id.user }]);
+    signIn(user);
+    const element = await MissionDetailRoute({ params: Promise.resolve({ id: "orphan-mission" }) });
+    expect(props(element)).toMatchObject({
+      detail: { station: null, system: { portal: "1234567890AD", galaxy: 0 }, missionId: "orphan-mission" },
+    });
+    signIn(builder);
+    await expect(MissionDetailRoute({ params: Promise.resolve({ id: "orphan-mission" }) })).rejects.toThrow(
+      "NEXT_NOT_FOUND",
+    );
+  });
+
+  it("keeps the system of an orphaned mission in the planets of its assignee", async () => {
+    vi.mocked(readMissions).mockResolvedValue([{ ...orphanMission(), assignedMemberId: id.user }]);
+    vi.mocked(lookupAlmanacPlanets).mockImplementation(
+      async (targets) =>
+        new Map(
+          targets.map(({ portal, galaxy }) => [
+            `${portal}:${galaxy}`,
+            { planet: { lines: { headline: { word: "Verdant" } }, pictures: { disc: "/p.png" } }, failed: false },
+          ]),
+        ),
+    );
+    const planetPortals = async () =>
+      (props(await PlanetsRoute()).planets as { id: string }[]).map((planet) => planet.id.split(":")[0]);
+    signIn(user);
+    expect(await planetPortals()).toContain("1234567890AD");
+    signIn(builder);
+    expect(await planetPortals()).not.toContain("1234567890AD");
+  });
+
+  it("hides the missions of an orphaned station owner from the member week, but not from the assignee", async () => {
+    vi.mocked(readPlanetSystemStatuses).mockResolvedValue({});
+    vi.mocked(readPlanetSystemStatusAuthors).mockResolvedValue({});
+    vi.mocked(readMissions).mockResolvedValue([
+      makeMission({ id: "fine", status: "in_progress", assignedMemberId: id.builder }),
+      { ...orphanMission(), status: "in_progress", assignedMemberId: id.builder },
+    ]);
+    const openIds = async () =>
+      (
+        props(
+          await MemberWeekRoute({
+            params: Promise.resolve({ memberId: id.builder }),
+            searchParams: Promise.resolve({}),
+          }),
+        ) as unknown as Parameters<typeof MemberWeekPage>[0]
+      ).openMissions?.map((item) => item.mission.id);
+    signIn(user);
+    expect(await openIds()).toEqual(["fine"]);
+    signIn(builder);
+    expect(await openIds()).toEqual(["fine", "orphan-mission"]);
+    signIn(moderator);
+    expect(await openIds()).toEqual(["fine", "orphan-mission"]);
+  });
+});

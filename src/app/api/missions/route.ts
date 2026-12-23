@@ -13,6 +13,7 @@ import { readAccessData } from "@/lib/members/access-store";
 import { readAllStationPortals, readStationPortals } from "@/lib/stations/stations-store";
 import { isValidNmsFriendCode } from "@/lib/members/member-types";
 import { serializeMission } from "@/lib/missions/mission-view";
+import { canSeeOrphanedMission, isOrphanedMission, isOrphanedStation } from "@/lib/members/orphans";
 import { findMissionStation, isSameSystem } from "@/lib/navigation/detail-links";
 import { withRequestMemo } from "@/lib/storage/request-memo";
 import {
@@ -34,16 +35,28 @@ export const GET = withRequestMemo(async function GET(request?: Request) {
     if (!member) return unauthorized();
     const [missions, accessData] = await Promise.all([readMissions(), readAccessData()]);
     const canManage = hasRole(member, "moderator");
+    // Stations of owners who are gone or no longer approved are only for moderators.
+    const visibleStationsFor = <T extends { portal: string; galaxy: number; ownerId?: string }>(
+      stations: readonly T[],
+    ) =>
+      canManage
+        ? stations
+        : stations.filter(
+            (station) => !station.ownerId || !isOrphanedStation({ ownerId: station.ownerId }, accessData.members),
+          );
     const params = request ? new URL(request.url).searchParams : new URLSearchParams();
     let visibleMissions: Mission[];
     if (params.has("detailMission")) {
       const selected = missions.find((mission) => mission.id === params.get("detailMission"));
-      if (!selected) return notFound("missions.mission_not_found");
+      // An orphaned mission (gone or unapproved assignee or station owner) is only for moderators and its assignee.
+      if (!selected || (isOrphanedMission(selected, accessData.members) && !canSeeOrphanedMission(selected, member))) {
+        return notFound("missions.mission_not_found");
+      }
       const stations =
         canManage || member.specialty === "ranger" || member.specialty === "explorer" || member.specialty === "builder"
           ? await readAllStationPortals()
           : await readStationPortals(member.publicId);
-      const station = findMissionStation(selected, stations);
+      const station = findMissionStation(selected, visibleStationsFor(stations));
       if (!station && !canManage && !canViewMission(selected, member)) {
         return notFound("missions.mission_not_found");
       }
@@ -65,7 +78,9 @@ export const GET = withRequestMemo(async function GET(request?: Request) {
         canManage || member.specialty === "ranger" || member.specialty === "explorer" || member.specialty === "builder"
           ? await readAllStationPortals()
           : await readStationPortals(member.publicId);
-      const station = stations.find((entry) => entry.portal === portal && entry.galaxy === Number(galaxy));
+      const station = visibleStationsFor(stations).find(
+        (entry) => entry.portal === portal && entry.galaxy === Number(galaxy),
+      );
       if (!station) {
         return notFound("stations.error_station_not_found_in_owner_archive");
       }
@@ -75,7 +90,11 @@ export const GET = withRequestMemo(async function GET(request?: Request) {
     } else {
       visibleMissions = canManage ? missions : missions.filter((mission) => canViewMission(mission, member));
     }
-    return NextResponse.json(visibleMissions.map((mission) => serializeMission(mission, accessData.members)));
+    return NextResponse.json(
+      visibleMissions
+        .filter((mission) => !isOrphanedMission(mission, accessData.members) || canSeeOrphanedMission(mission, member))
+        .map((mission) => serializeMission(mission, accessData.members)),
+    );
   } catch (error) {
     console.error("Unable to read missions", error);
     return apiError("errors.unable_to_read_missions", 503);
